@@ -28,15 +28,15 @@ The heart rate sensor measures how much light your wrist reflects, 25 times a se
 
 ![Heart rate over four minutes of deep sleep and of REM sleep](how_swings.png)
 
-In deep sleep, heart rate is steady, with a ripple from breathing. In REM it wanders. To measure that, a Fourier transform sorts the last four minutes of swings by how long they take. Every 30 seconds, the app saves 8 bytes:
+In deep sleep, heart rate is steady, with a ripple from breathing. In REM it wanders. To measure that, a Fourier transform sorts the last four minutes of swings by how long they take. Every 30 seconds, the app saves 5 bytes:
 
 | Signal | What's saved |
 |---|---|
-| Swings in heart rate | size of the 50–125 second ones, size of the 10–50 second ones, how the 8–25 second ones compare to the 2–8 second ones |
+| Swings in heart rate | size of the 50–125 second ones, size of the 10–50 second ones |
 | Rates | heart rate, breathing rate |
-| Movement | standard deviation of acceleration (movement), geometric mean of the standard deviations of its six 5 second pieces (fidgeting), how far the watch turned |
+| Fidgeting | geometric mean of the standard deviations of acceleration in six 5 second pieces |
 
-Scoring uses the first two sizes, the rates and the fidgeting. Rolling over once only raises one of the six pieces, so fidgeting stays high only while you keep moving.
+Rolling over once only raises one of the six pieces, so fidgeting stays high only while you keep moving.
 
 ### 3. Normalizing
 
@@ -58,7 +58,7 @@ Sleep starts with the first 20 minutes without waking, and ends with the last.
 
 **Deep:** the 50–125 second swings, averaged over the last 8 minutes or so, are at least 0.45 standard deviations below the night's average.
 
-**REM:** the REM score is at least 0.45. That's the 50–125 second swings, minus half the 10–50 second swings, plus the change in breathing rate, averaged over 8 minutes or so on each side. In REM, the slow swings grow more than the quick ones, and breathing is uneven.
+**REM:** the REM score is at least 0.45. That's the 50–125 second swings, minus half the 10–50 second swings, plus the change in breathing rate, averaged over 8 minutes or so on each side. Both kinds of swings mostly rise and fall together, but in REM the slow ones are bigger than the fast ones explain. Subtracting half the fast ones leaves that extra. Breathing rate also changes more in REM.
 
 **Light:** everything else.
 
@@ -86,7 +86,7 @@ Each row takes a part away, tunes the two 0.45s again, and scores nights it wasn
 
 * The minutes around matter most.
 * An earlier version had 22 trained weights. These rules are as accurate.
-* Decision trees with about 200 inputs agree with the lab 71% of the time, and these rules 69%. So there's little left to gain from these signals.
+* Decision trees with about 180 inputs agree with the lab 71% of the time, and these rules 69%. So there's little left to gain from these signals.
 * Giving short stages to the one before doesn't change accuracy, but takes the chart from 24 changes a night to 18.
 * For awake or asleep, judging each 30 seconds alone drops the AUC from 0.91 to 0.71. Decision trees and heart rate barely help.
 
@@ -98,16 +98,16 @@ Timed in Espruino 2v29 on a PC and scaled by [its speed test](https://www.esprui
 |---|---|---|
 | One light reading: filter it, look for a beat | 24 a second | 3 ms |
 | One accelerometer reading | 12 a second | 1 ms |
-| Turning 30 seconds into 8 bytes | every 30 seconds | 0.15 s |
+| Turning 30 seconds into 5 bytes | every 30 seconds | 0.15 s |
 | Scoring 8 hours of sleep | once | 5 s |
 
 That's about a tenth of the processor's time while recording. The 30 second work is split into 6 steps, because the watch loses sensor readings while JavaScript is busy.
 
-Recording takes about 1,800 of the 12,000 blocks of memory, and scoring 8 hours up to 3,800. A night's recording is 15 KB.
+Recording takes about 1,800 of the 12,000 blocks of memory, and scoring 8 hours up to 3,800. A night's recording is 10 KB.
 
 ## Why light, deep and REM
 
-They're what experts label, so the app can be tested. Light is N1 and N2 together, because N1 can't be picked out from heartbeats: when decision trees called N1, they were right 49% of the time (23% by chance).
+They're what experts label, so the app can be tested. Light is N1 and N2 together, because N1 can't be picked out from heartbeats: when decision trees called N1, they were right 48% of the time (23% by chance).
 
 ## How accurate it is
 

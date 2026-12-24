@@ -1,17 +1,14 @@
 /* Sleep Stages: records the night and scores it, all on the watch.
 
-While recording, each 30 s epoch becomes 8 bytes in REC, stored signal by signal:
-  0 movement        25*ln(mg), SD of wrist acceleration over the epoch
-  1 fidgeting       25*ln(mg), geometric mean of the SDs of six 5 s pieces
-  2 posture change  degrees between this epoch's mean arm angle and the last one's
-  3 heart rate      2*(bpm-30)
-  4, 5 HR swings    25*ln(0.001 bpm) at 0.008-0.02 and 0.02-0.1 Hz
-  6 HR swings       128 + 25*ln(those at 0.04-0.12 Hz / those at 0.12-0.45 Hz)
-  7 breathing rate  3*breaths/min
-4-7 come from the last 256 s of beats. 0 = couldn't be measured, 255 = no recording. */
+While recording, each 30 s epoch becomes 5 bytes in REC, stored signal by signal:
+  0 fidgeting       25*ln(mg), geometric mean of the SDs of wrist acceleration over six 5 s pieces
+  1 heart rate      2*(bpm-30)
+  2, 3 HR swings    25*ln(0.001 bpm) at 0.008-0.02 and 0.02-0.1 Hz
+  4 breathing rate  3*breaths/min
+2-4 come from the last 256 s of beats. 0 = couldn't be measured, 255 = no recording. */
 const S = require("Storage");
 const REC = "sleepstages.rec", RES = "sleepstages.json";
-const NSIG = 8, MAXEP = 1920; // 16 h
+const NSIG = 5, MAXEP = 1920; // 16 h
 
 // ---------------------------------------------------------------- recording
 let T0;            // start of the night, s
@@ -29,7 +26,7 @@ let lb = 0, ib = new Float32Array(15), tb = new Float32Array(15), bp = 0, pbt = 
 let hg = new Float32Array(512), hp = 0, ht = 0, lh = 60; // heart rate at 2 Hz
 let n = 0, sI = 0;             // this epoch's beats
 let ax = new Int16Array(420), ay = new Int16Array(420), az = new Int16Array(420), na = 0;
-let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0, gx = 0, gy = 0, gz = 0;
+let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
 
 // 0.04% to 100x of anything fits a byte, in 4% steps
 function lg(x) { return x > 1.05 ? Math.min(250, Math.round(25 * Math.log(x))) : 1; }
@@ -136,18 +133,12 @@ function closeEpoch(next) {
   if (nRows > 9) saveRows(1);
   let r = new Uint8Array(NSIG);
   if (na > 100) {
-    r[0] = lg(spread(0, na));
     let p = 0, w = Math.floor(na / 6);
     for (let i = 0; i < 6; i++) p += Math.log(Math.max(1, spread(i * w, i * w + w)));
-    r[1] = lg(Math.exp(p / 6));
-    let x = E.sum(ax.subarray(0, na)), y = E.sum(ay.subarray(0, na)), z = E.sum(az.subarray(0, na));
-    let l = Math.sqrt(x * x + y * y + z * z);
-    x /= l; y /= l; z /= l;
-    r[2] = Math.round(Math.acos(Math.min(1, x * gx + y * gy + z * gz)) * 57.3);
-    gx = x; gy = y; gz = z;
+    r[0] = lg(Math.exp(p / 6));
   }
   if (n > 9) {
-    r[3] = Math.min(250, Math.round(2 * (60 * n / sI - 30)));
+    r[1] = Math.min(250, Math.round(2 * (60 * n / sI - 30)));
     let u = new Float32Array(512);
     u.set(hg.subarray(hp, 512), 0);
     u.set(hg.subarray(0, hp), 512 - hp);
@@ -161,7 +152,7 @@ function closeEpoch(next) {
   nEp = next;
 }
 
-// signals 4-7 of finished epoch e, from the last 256 s of heart rate. Tapered at both ends, but after
+// signals 2-4 of finished epoch e, from the last 256 s of heart rate. Tapered at both ends, but after
 // the FFT, where it's just a mix of neighbouring bins, as that's far less work
 function spectrum(u, e) {
   let w = new Float32Array(512), f = new Float32Array(116), k = 31, i = 2;
@@ -175,8 +166,7 @@ function spectrum(u, e) {
     setTimeout(i < 116 ? bins : bands, 50);
   };
   let bands = () => {
-    [lg(band(f, 2, 6)), lg(band(f, 5, 27)), Math.max(1, Math.min(250, lg(band(f, 10, 31)) - lg(band(f, 31, 116)) + 128)), Math.round(k * 45 / 64)]
-      .forEach((v, j) => { rows[40 + j * 10 + e] = v; });
+    [lg(band(f, 2, 6)), lg(band(f, 5, 27)), Math.round(k * 45 / 64)].forEach((v, j) => { rows[20 + j * 10 + e] = v; });
   };
   E.FFT(u, w);
   setTimeout(bins, 50);
@@ -310,7 +300,7 @@ function normalize(v) {
 
 // fidgeting above the night's usual, over the 4 min or so around each epoch
 function restless(r) {
-  let a = column(r, 1, 0), q = median(a);
+  let a = column(r, 0, 0), q = median(a);
   return average(new Float32Array(a).map(v => Math.max(0, v - q)), 8, 1);
 }
 
@@ -319,7 +309,7 @@ function stageScores(r, on, off) {
   "ram";
   // the spectrum covers the last 256 s, so its middle is about 4 epochs back
   let signal = c => column(r, c, 4).subarray(on, off);
-  let slow = normalize(signal(4)), fast = normalize(signal(5)), br = signal(7);
+  let slow = normalize(signal(2)), fast = normalize(signal(3)), br = signal(4);
   let change = normalize(br.map((v, i) => i > 1 && v && br[i - 2] ? 1 + Math.min(5, Math.abs(v - br[i - 2])) : 0));
   return [average(slow, 16), average(slow.map((v, i) => v - fast[i] / 2 + (change[i] || 0)), 16, 1)];
 }
@@ -342,7 +332,7 @@ function stages(r, on, off) {
 // 0 awake, 1 light, 2 deep, 3 REM for each epoch from falling asleep to the last waking
 function score(r) {
   "ram";
-  let n = r.n, move = restless(r), hr = column(r, 3, 0), up = new Uint8Array(n), on, off, i, run = 0;
+  let n = r.n, move = restless(r), hr = column(r, 1, 0), up = new Uint8Array(n), on, off, i, run = 0;
   // 5 min without a pulse is a watch that's not being worn
   for (i = 0; i < n; i++) {
     up[i] = move[i] > RESTLESS;
@@ -374,7 +364,7 @@ function analyse() {
       last = v;
     });
     // lowest average heart rate over half an hour
-    let hr = column(r, 3, 0), ok = measured(hr), low = 999;
+    let hr = column(r, 1, 0), ok = measured(hr), low = 999;
     for (let i = s.on; i + 60 <= s.off; i += 10) {
       let k = E.sum(ok.subarray(i, i + 60));
       if (k > 30) low = Math.min(low, E.sum(hr.subarray(i, i + 60)) / k / 2 + 30);
