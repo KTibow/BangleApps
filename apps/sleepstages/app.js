@@ -258,7 +258,7 @@ function nightRows() {
   if (!b) return;
   let d = new Uint8Array(b, 8), n = MAXEP;
   while (n && d[n - 1] == 255) n--;
-  return { t: new Uint32Array(b, 0, 1)[0], n: n & ~1, d: d };
+  return { t: new Uint32Array(b, 0, 1)[0], n: n, d: d };
 }
 
 // one signal for the whole night, 0 where nothing was recorded. lag: how many epochs late it is
@@ -268,118 +268,73 @@ function column(r, c, lag) {
   return a;
 }
 
-// how often each value comes up in a[i] to a[j-1], and from that the value a fraction p of the way up
-// the measured ones
-function tally(a, i, j) {
-  "ram";
-  let h = new Uint16Array(256);
-  for (; i < j; i++) if (a[i]) h[a[i]]++;
-  return h;
-}
-function at(h, p) {
-  "ram";
-  let k = Math.floor(E.sum(h) * p), v = 0;
-  while (k >= 0 && v < 255) k -= h[++v];
-  return v;
-}
-
-/* WEIGHTS: made by logistic regression on lab-scored nights, see the README. [bias, [weights]] */
-const WSPANS = [[0, 0], [-2, 2], [-5, 5], [-10, 10], [-20, 20]]; // epochs
-const WAKE = [-4.059, [-.092,-1.497,-1.15,-.892,1.59,1.418,2.44,3.002,3.178,5.496,.028,.747,.895,.281,.203,.616,1.55,0,0,0]];
-const WAKECUT = -0.8;
-const DSPANS = [[-2, 3], [-24, 3]];
-const DEEP = [-.108, [.23,-2.254,-.136,.443,-.283,-.031,-.138,-.745,-.347,-1.146]];
-const RSPANS = [[-2, 3], [-24, 25]];
-const REM = [-1.379, [.903,1.319,-1.043,-1.743,.306,.604,.251,2.75,-.009,1.854]];
-const STAY = 3;
-// end of weights
-
-// Both models add up log-odds: each signal's means over some spans around each epoch, each with its own
-// weight. This adds in signal x, the k'th, for every step'th epoch. Its spans and weights make one
-// filter, from 24 epochs before to 25 after
-function weigh(o, model, spans, step, x, k) {
-  "ram";
-  let f = new Float32Array(50);
-  spans.forEach((s, i) => {
-    let w = model[1][k * spans.length + i] / (s[1] - s[0] + 1);
-    for (let j = s[0]; j <= s[1]; j++) f[24 + j] += w;
-  });
-  // convolve steps through x to get to an offset, so only give it the part it needs
-  o.set(o.map((v, i) => v + E.convolve(f, x.subarray(i * step, i * step + 50), 0)));
-}
-
-// run bytes through a table, leaving room for the filter at both ends
-function lookup(v, table) {
-  let o = new Float32Array(v.length + 50);
-  E.mapInPlace(v, o.subarray(24), table);
+// 1 where a byte was measured, 0 where not
+function measured(v) {
+  let o = new Uint8Array(v.length);
+  E.mapInPlace(v, o, new Uint8Array(256).fill(1, 1));
   return o;
 }
 
-// how much a rate changes from each epoch to the next, 1 to 21, or 0 where it wasn't measured
-function change(a) {
+// the middle one of the measured bytes
+function median(v) {
   "ram";
-  let p = a[0];
-  return a.map(v => {
-    let d = v ? 1 + Math.min(20, Math.abs(v - p)) : 0;
-    p = v;
-    return d;
-  });
+  let h = new Uint16Array(256), m = 0;
+  v.forEach(x => { h[x]++; });
+  h[0] = 0;
+  let k = E.sum(h) >> 1;
+  while (k >= 0 && m < 255) k -= h[++m];
+  return m;
 }
 
-// log-odds of being awake for each epoch, from how much the watch moves
-function awakeOdds(r) {
+// The rules, tuned on lab-scored nights: see the README
+const RESTLESS = 4; // awake: fidgeting over this. It's saved as 25*ln(x), so 17% more than the watch lying still
+const CUT = 0.45;   // deep and REM: how many SDs from the night's average
+const LEAST = 6;    // epochs a stage has to last
+
+// running average: each value moves it 1/m of the way, so it covers about the last m. Skips NaN (not measured).
+// both: then the same from the end, to cover what's after too
+function average(x, m, both) {
   "ram";
-  let a = column(r, 0, 0), b = column(r, 1, 0), c = column(r, 2, 0), m = new Uint8Array(r.n);
-  let q = at(tally(b, 0, r.n), 0.5); // how much the accelerometer reads when still
-  let t = new Float32Array(256).map((v, i) => Math.min(Math.max(i - q, 0), 100) / 25);
-  for (let i = 0; i < r.n; i++) if (a[i] > q + 23 || c[i] > 5) m[i] = 1;
-  let o = new Float32Array(r.n).fill(WAKE[0]), add = (x, k) => weigh(o, WAKE, WSPANS, 1, x, k);
-  add(lookup(a, t), 0);
-  add(lookup(b, t), 1);
-  add(lookup(m, [0, 1]), 2);
-  add(lookup(c, t.map((v, i) => Math.sqrt(Math.min(i, 60)) / 4)), 3);
+  let a = 0, y = x.map(v => isNaN(v) ? a : a += (v - a) / m), i = y.length;
+  if (both) while (i--) y[i] = a += (y[i] - a) / m;
+  return y;
+}
+
+// how many SDs each byte is from their average
+function normalize(v) {
+  "ram";
+  let o = new Float32Array(v.length), n = E.sum(measured(v)), m = E.sum(v) / n, s = Math.sqrt(E.variance(v, 0) / n - m * m) || 1;
+  E.mapInPlace(v, o, new Float32Array(256).map((x, i) => i ? (i - m) / s : NaN));
   return o;
 }
 
-// log-odds of deep and REM against light for each minute, from 5 heart signals scaled by the night's own spread
-function stageOdds(r, on, off) {
+// fidgeting above the night's usual, over the 4 min or so around each epoch
+function restless(r) {
+  let a = column(r, 1, 0), q = median(a);
+  return average(new Float32Array(a).map(v => Math.max(0, v - q)), 8, 1);
+}
+
+// for each epoch from on to off, over 8 min or so: size of the slow swings, and the REM score
+function stageScores(r, on, off) {
   "ram";
-  let n = r.n, D = new Float32Array(n / 2).fill(DEEP[0]), R = new Float32Array(n / 2).fill(REM[0]), k = 0;
-  let add = v => {
-    let w = tally(v, on, off), q = at(w, 0.5), z = Math.max((at(w, 0.84) - at(w, 0.16)) / 2, 0.5);
-    let t = new Float32Array(256).fill(4), e = Math.min(256, q + 4 * z);
-    for (let i = 1; i < e; i++) t[i] = Math.max(-4, (i - q) / z);
-    t[0] = 0;
-    w = lookup(v, t);
-    weigh(D, DEEP, DSPANS, 2, w, k);
-    weigh(R, REM, RSPANS, 2, w, k++);
-  };
   // the spectrum covers the last 256 s, so its middle is about 4 epochs back
-  [column(r, 4, 4), column(r, 5, 4), column(r, 6, 4), change(column(r, 7, 4)), change(column(r, 3, 0))].forEach(v => add(v));
-  return [D, R];
+  let signal = c => column(r, c, 4).subarray(on, off);
+  let slow = normalize(signal(4)), fast = normalize(signal(5)), br = signal(7);
+  let change = normalize(br.map((v, i) => i > 1 && v && br[i - 2] ? 1 + Math.min(5, Math.abs(v - br[i - 2])) : 0));
+  return [average(slow, 16), average(slow.map((v, i) => v - fast[i] / 2 + (change[i] || 0)), 16, 1)];
 }
 
-// light / deep / REM (0, 1, 2) for each minute: the likeliest sequence if stages tend to last
+// light / deep / REM (0, 1, 2) for each epoch from on to off
 function stages(r, on, off) {
   "ram";
-  let o = stageOdds(r, on, off), D = o[0], R = o[1], n = r.n, a = (on + 1) >> 1, b = off >> 1;
-  let from = [new Uint8Array(n / 2), new Uint8Array(n / 2), new Uint8Array(n / 2)], s = [0, 0, 0], st = new Uint8Array(n / 2), i, j;
-  for (i = a; i < b; i++) {
-    let best = s.indexOf(Math.max(s[0], s[1], s[2])), sw = s[best] - STAY;
-    for (j = 0; j < 3; j++) {
-      from[j][i] = j;
-      if (sw > s[j]) { s[j] = sw; from[j][i] = best; }
-    }
-    // REM comes and goes every 90 min or so, so it's judged against the 3 h around: heart signals also
-    // drift through the night, which has nothing to do with REM
-    let w = R.subarray(Math.max(a, i - 90), Math.min(b, i + 91));
-    s[1] += D[i];
-    s[2] += R[i] - E.sum(w) / w.length + REM[0];
-  }
-  j = s.indexOf(Math.max(s[0], s[1], s[2]));
-  while (--i >= a) {
-    st[i] = j;
-    j = from[j][i];
+  let s = stageScores(r, on, off), rem = s[1], n = off - on, from = 0, last = 0;
+  let st = new Uint8Array(n);
+  s[0].forEach((v, i) => { st[i] = v < -CUT ? 1 : rem[i] > CUT ? 2 : 0; });
+  // a minute or two on its own is wrong as often as right, so it joins the stage before
+  for (let i = 1; i <= n; i++) if (i == n || st[i] != st[from]) {
+    if (i - from < LEAST) st.fill(last, from, i);
+    last = st[from];
+    from = i;
   }
   return st;
 }
@@ -387,10 +342,10 @@ function stages(r, on, off) {
 // 0 awake, 1 light, 2 deep, 3 REM for each epoch from falling asleep to the last waking
 function score(r) {
   "ram";
-  let n = r.n, wake = awakeOdds(r), hr = column(r, 3, 0), up = new Uint8Array(n), on, off, i, run = 0;
+  let n = r.n, move = restless(r), hr = column(r, 3, 0), up = new Uint8Array(n), on, off, i, run = 0;
   // 5 min without a pulse is a watch that's not being worn
   for (i = 0; i < n; i++) {
-    up[i] = wake[i] > 0;
+    up[i] = move[i] > RESTLESS;
     run = hr[i] ? 0 : run + 1;
     if (run == 10) up.fill(1, i - 9, i);
     if (run >= 10) up[i] = 1;
@@ -402,8 +357,7 @@ function score(r) {
     if (run >= 40) off = i + 1;
   }
   if (on === undefined) return;
-  let st = stages(r, on, off), out = new Uint8Array(off - on);
-  for (i = on; i < off; i++) out[i - on] = up[i] || wake[i] > WAKECUT ? 0 : 1 + st[Math.min(i >> 1, st.length - 1)];
+  let st = stages(r, on, off), out = st.map((v, k) => up[on + k] ? 0 : 1 + v);
   return { on: on, off: off, st: out };
 }
 
@@ -420,8 +374,7 @@ function analyse() {
       last = v;
     });
     // lowest average heart rate over half an hour
-    let hr = column(r, 3, 0), ok = new Uint8Array(r.n), low = 999;
-    E.mapInPlace(hr, ok, new Uint8Array(256).fill(1, 1));
+    let hr = column(r, 3, 0), ok = measured(hr), low = 999;
     for (let i = s.on; i + 60 <= s.off; i += 10) {
       let k = E.sum(ok.subarray(i, i + 60));
       if (k > 30) low = Math.min(low, E.sum(hr.subarray(i, i + 60)) / k / 2 + 30);
