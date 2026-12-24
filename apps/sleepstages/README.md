@@ -16,7 +16,7 @@ The heart rate sensor is on all night. A similar recorder used 12–15% of the b
 
 ## How it works
 
-The pictures follow one night from a sleep lab, where an expert labelled every 30 seconds from brain waves. The app worked from heartbeats alone and agreed with the expert 68% of the time, which is typical.
+The pictures use real nights from sleep labs, where an expert labelled every 30 seconds from brain waves.
 
 ### 1. Finding heartbeats
 
@@ -26,23 +26,23 @@ The heart rate sensor measures how much light your wrist reflects, 25 times a se
 
 ### 2. Measuring heart rate swings
 
-![Heart rate over four minutes of deep sleep and of REM sleep](how_swings.png)
+![Four minutes of heart rate in deep sleep and in REM, split into slow and fast swings](how_swings.png)
 
-In deep sleep, heart rate is steady, with a ripple from breathing. In REM it wanders. To measure that, a Fourier transform sorts the last four minutes of swings by how long they take. Every 30 seconds, the app saves 5 bytes:
+In deep sleep, heart rate is steady, with a ripple from breathing. In REM it wanders. A Fourier transform of four minutes at a time measures two kinds of swings: slow ones that take 50–125 seconds, and fast ones that take 10–50. Every 30 seconds, the app saves 5 bytes:
 
 | Signal | What's saved |
 |---|---|
-| Swings in heart rate | size of the 50–125 second ones, size of the 10–50 second ones |
+| Swings in heart rate | size of the slow ones, size of the fast ones (both as logarithms) |
 | Rates | heart rate, breathing rate |
 | Fidgeting | geometric mean of the standard deviations of acceleration in six 5 second pieces |
 
 Rolling over once only raises one of the six pieces, so fidgeting stays high only while you keep moving.
 
-### 3. Normalizing
+### 3. Comparing with the night's average
 
-![Three heart signals over a night, next to the stages the lab found](how_night.png)
+![Size of the slow swings in deep, light and REM sleep, for 83 people](how_norm.png)
 
-Everyone's heart swings by different amounts. So in the morning, each signal is turned into how far it is from its average for the night, in standard deviations. Fidgeting is counted from what the accelerometer reads when still.
+One person's swings in REM can be smaller than another's in deep sleep, so no fixed size works for everyone. Instead, each signal is turned into how far it is from its average for the night, in standard deviations. Fidgeting is counted from what the accelerometer reads when still.
 
 ### 4. Finding awake
 
@@ -52,21 +52,39 @@ Everyone's heart swings by different amounts. So in the morning, each signal is 
 
 Sleep starts with the first 20 minutes without waking, and ends with the last.
 
-### 5. Finding deep and REM
+### 5. Finding deep
 
-![The deep and REM rules over a night, and the stages the app and the lab got](how_stages.png)
+![Size of the slow swings in the 20 minutes before and after deep sleep starts and ends](how_edge.png)
 
-**Deep:** the 50–125 second swings, averaged over the last 8 minutes or so, are at least 0.45 standard deviations below the night's average.
+**Deep:** the slow swings, averaged over the last 8 minutes or so, are at least 0.45 standard deviations below the night's average.
 
-**REM:** the REM score is at least 0.45. That's the 50–125 second swings, minus half the 10–50 second swings, plus the change in breathing rate, averaged over 8 minutes or so on each side. Both kinds of swings mostly rise and fall together, but in REM the slow ones are bigger than the fast ones explain. Subtracting half the fast ones leaves that extra. Breathing rate also changes more in REM.
+They shrink over about 10 minutes before deep sleep starts, but jump up when it ends. An average that looked ahead would mix that jump into the end of deep sleep, so this one only looks back.
+
+### 6. Finding REM
+
+![The deep rule and the parts of the REM score over a night, and the stages the app and the lab got](how_stages.png)
+
+**REM:** the REM score is at least 0.45. The score adds up three parts, averaged over 8 minutes or so on each side:
+
+* **Half the slow swings.** They're big in REM and small in deep sleep. But light sleep has big ones too: half the time that this average is over 0.45, it's light sleep.
+* **Half of slow minus fast.** When light sleep has big slow swings, the fast ones are up by just as much. In REM they're up by less. On this night this part hardly moves, but over all 83 nights, leaving out the fast swings lowers agreement (see [What matters](#what-matters)).
+* **The change in breathing rate** over a minute. Breathing is less regular in REM.
 
 **Light:** everything else.
 
-If a stage lasts under 3 minutes, it's given to the stage before. This night used the lab's start and end of sleep.
+If a stage lasts under 3 minutes, it's given to the stage before.
 
-### Tuning
+On this night, the app agreed with the lab 69% of the time, which is average. It has no movement recorded, so the app couldn't find the time awake.
 
-There are no trained weights. The rules were tuned on 83 nights of the [Haaglanden Medisch Centrum sleep staging database](https://physionet.org/content/hmc-sleep-staging/1.1/). Its ECG was turned into a simulated light sensor signal and run through the app's own code. The awake rule comes from 30 nights of [Apple Watch recordings by Walch et al.](https://physionet.org/content/sleep-accel/1.0.0/)
+### Where the numbers come from
+
+There are no trained weights. The numbers were chosen on 83 nights of the [Haaglanden Medisch Centrum sleep staging database](https://physionet.org/content/hmc-sleep-staging/1.1/). Its ECG was turned into a simulated light sensor signal and run through the app's own code.
+
+* **0.45** finds about as much of each stage as the lab did: 96 minutes of deep a night (the lab found 93) and 68 of REM (the lab found 67).
+* **8 minutes** told the stages apart best, out of 30 seconds to 32 minutes.
+* **The halves** did best too. Counting breathing anywhere from 0.4 to 1.2 times did about as well, so it's just added.
+* **3 minutes:** when a stage lasted under 2 minutes, the lab agreed more often with the stage before it. At 2–3 minutes it was about even.
+* **17%** and the other awake numbers come from 30 nights of [Apple Watch recordings by Walch et al.](https://physionet.org/content/sleep-accel/1.0.0/)
 
 ## What matters
 
@@ -75,8 +93,8 @@ Each row takes a part away, tunes the two 0.45s again, and scores nights it wasn
 | Left out | REM | Deep | Agreement |
 |---|---|---|---|
 | Nothing | 0.88 | 0.90 | 0.46 |
-| 50–125 second swings (deep then uses the 10–50 second ones) | 0.76 | 0.81 | 0.33 |
-| 10–50 second swings | 0.86 | 0.90 | 0.42 |
+| Slow swings (deep then uses the fast ones) | 0.76 | 0.81 | 0.33 |
+| Fast swings | 0.86 | 0.90 | 0.42 |
 | Change in breathing rate | 0.86 | 0.90 | 0.43 |
 | The minutes before and after | 0.72 | 0.76 | 0.23 |
 | Comparing to the night itself | 0.88 | 0.90 | 0.36 |
@@ -123,6 +141,7 @@ Stages were tested on 48 nights that weren't used for tuning. Falling asleep and
 | REM sleep | off by 30 minutes on average |
 
 * On these 48 nights, the app found 54 minutes of REM on average, and the lab found 75. On the 83 tuning nights, it was 68 and 67.
+* Don't read much into one night's deep total. On the tuning nights it was off by 32 minutes on average, and guessing 93 minutes every night would've been off by 29. REM did better than guessing: off by 24 minutes instead of 29.
 * The app changed stage 19 times a night, and the lab 25. A third of the app's changes were in the lab's chart too, within 3 minutes. By chance it'd be a tenth.
 * The stage nights used a simulated sensor signal, so real nights will probably be a bit worse.
 * Lying awake but still looks like sleep.
