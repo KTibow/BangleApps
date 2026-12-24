@@ -16,7 +16,7 @@ The heart rate sensor is on all night. A similar recorder used 12–15% of the b
 
 ## How it works
 
-The pictures follow one night from a sleep lab, where an expert labelled every 30 seconds from brain waves. The app worked from heartbeats alone and agreed with the expert 68% of the time, which is typical for people it wasn't trained on.
+The pictures follow one night from a sleep lab, where an expert labelled every 30 seconds from brain waves. The app worked from heartbeats alone and agreed with the expert 69% of the time, which is typical for people it wasn't trained on.
 
 ### 1. Finding heartbeats
 
@@ -46,7 +46,7 @@ In the morning, the three swings, the change in breathing rate and the change in
 
 ![The signals around a moment of deep sleep, of REM and awake, multiplied by each model's weights](how_model.png)
 
-The deep, REM and awake models are each a grid of weights: `DEEP`, `REM` and `WAKE` in [`app.js`](app.js). Deep and REM look at heart signals, and awake looks at movement (this night doesn't have any, so that one's from another lab). A score is the minutes around it times the grid, added up, plus a bias. Each row of the grid runs as a filter, using Espruino's built-in convolution.
+The deep, REM and awake models are each a grid of weights: `DEEP`, `REM` and `WAKE` in [`app.js`](app.js). Deep and REM look at heart signals, and awake looks at movement (this night doesn't have any, so that one's from another lab). A score is the minutes around it times the grid, added up, plus a bias. Deep only looks back, because what comes after didn't help it, and REM's grid is symmetrical. Each row of the grid runs as a filter, using Espruino's built-in convolution.
 
 REM scores have their three-hour average subtracted, because heart signals drift through the night. On the training nights, that cut the average error in REM time from 32 minutes to 27, scoring each night with a model that hadn't seen it.
 
@@ -54,7 +54,7 @@ REM scores have their three-hour average subtracted, because heart signals drift
 
 ![Deep and REM scores over the night, and the stages the app and the lab got from them](how_path.png)
 
-Sleep starts with the first 20 minutes without waking, and ends with the last. In between, a high awake score counts as awake. For the rest, the Viterbi algorithm finds the best-scoring path through light, deep and REM, where each switch costs 3 points. This night used the lab's start and end of sleep. The app missed the last REM period, and found one that wasn't there after an hour and a half.
+Sleep starts with the first 20 minutes without waking, and ends with the last. In between, a high awake score counts as awake. For the rest, the Viterbi algorithm finds the best-scoring path through light, deep and REM, where each switch costs 3 points. This night used the lab's start and end of sleep. The app found three of the four REM periods, but missed the last one and called REM at 5 hours, where the lab saw light sleep and waking up.
 
 ### Training
 
@@ -66,20 +66,18 @@ Each row retrains the models without a part, and tests them on people they weren
 
 | Left out | REM | Deep | Agreement |
 |---|---|---|---|
-| Nothing | 0.92 | 0.91 | 0.48 |
-| 50–125 second swings | 0.90 | 0.89 | 0.44 |
-| 10–50 second swings | 0.90 | 0.91 | 0.44 |
-| 8–25 against 2–8 second swings | 0.92 | 0.91 | 0.48 |
-| Change in breathing rate | 0.91 | 0.91 | 0.43 |
-| Change in heart rate | 0.92 | 0.91 | 0.46 |
+| Nothing | 0.92 | 0.92 | 0.46 |
+| 50–125 second swings | 0.90 | 0.90 | 0.44 |
+| 10–50 second swings | 0.89 | 0.92 | 0.44 |
+| 8–25 against 2–8 second swings | 0.92 | 0.92 | 0.46 |
+| Change in breathing rate | 0.90 | 0.91 | 0.43 |
+| Change in heart rate | 0.92 | 0.92 | 0.46 |
 | The minutes before and after | 0.80 | 0.78 | 0.28 |
-| Comparing to the night itself, and REM to the 3 hours around | 0.92 | 0.91 | 0.42 |
-| Even 40 ms steps and the smooth curve | 0.88 | 0.89 | 0.42 |
-| Just the smooth curve | 0.91 | 0.91 | 0.46 |
-| Exact beats (heart rate averaged over 5 seconds) | 0.89 | 0.91 | 0.43 |
+| Comparing to the night itself, and REM to the 3 hours around | 0.91 | 0.91 | 0.42 |
+| The smooth curve over each beat | 0.91 | 0.91 | 0.45 |
 
 * The minutes around matter most.
-* The cost of switching doesn't change accuracy, but takes the chart from 35 changes a night to 12. The experts had 26.
+* The cost of switching doesn't change accuracy, but takes the chart from 33 changes a night to 11. The experts had 26.
 * Small neural networks and decision trees did no better.
 * For awake or asleep, judging each 30 seconds alone drops the AUC from 0.93 to 0.79. Heart rate doesn't help.
 
@@ -111,9 +109,9 @@ Tested on nights the models hadn't seen, 48 for stages and 30 for falling asleep
 | Fell asleep | within 5 minutes on half the nights, within 16 on nine in ten |
 | Woke up | within 2 minutes on half the nights, within 25 on nine in ten |
 | Total sleep | off by 21 minutes on average |
-| Light, deep or REM | same as the expert's label 68% of the time |
+| Light, deep or REM | same as the expert's label 69% of the time |
 | Deep sleep | off by 32 minutes on average |
-| REM sleep | off by 24 minutes on average |
+| REM sleep | off by 27 minutes on average |
 
 * The stage nights used a simulated sensor signal, so real nights will probably be a bit worse.
 * Lying awake but still looks like sleep.

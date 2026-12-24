@@ -293,9 +293,10 @@ function at(h, p) {
 const WSPANS = [[0, 0], [-2, 2], [-5, 5], [-10, 10], [-20, 20]]; // epochs
 const WAKE = [-4.059, [-.092,-1.497,-1.15,-.892,1.59,1.418,2.44,3.002,3.178,5.496,.028,.747,.895,.281,.203,.616,1.55,0,0,0]];
 const WAKECUT = -0.8;
-const SPANS = [[-2, 3], [-10, 11], [-24, -7], [8, 25]]; // epochs
-const DEEP = [-.181, [.195,-.923,-1.368,-.25,-.164,0,.306,.468,-.142,-.345,.074,.099,-.231,-.253,-.436,.005,-.742,.031,-.676,.165]];
-const REM = [-1.417, [.718,.984,-.07,.873,-.715,-1.408,-.399,-.494,.241,.314,.298,.091,.239,1.218,.812,.715,-.011,.732,.521,.427]];
+const DSPANS = [[-2, 3], [-24, 3]];
+const DEEP = [-.108, [.23,-2.254,-.136,.443,-.283,-.031,-.138,-.745,-.347,-1.146]];
+const RSPANS = [[-2, 3], [-24, 25]];
+const REM = [-1.379, [.903,1.319,-1.043,-1.743,.306,.604,.251,2.75,-.009,1.854]];
 const STAY = 3;
 // end of weights
 
@@ -344,8 +345,8 @@ function stageOdds(r, on, off) {
     for (let i = 1; i < e; i++) t[i] = Math.max(-4, (i - q) / z);
     t[0] = 0;
     w = lookup(v, t);
-    weigh(D, DEEP, SPANS, 2, w, k);
-    weigh(R, REM, SPANS, 2, w, k++);
+    weigh(D, DEEP, DSPANS, 2, w, k);
+    weigh(R, REM, RSPANS, 2, w, k++);
   };
   // the spectrum covers the last 256 s, so its middle is about 4 epochs back
   let hr = column(r, 3, 0), br = column(r, 7, 4), a = new Uint8Array(n), b = new Uint8Array(n);
