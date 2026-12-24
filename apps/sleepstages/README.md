@@ -16,13 +16,69 @@ The heart rate sensor is on all night, which uses roughly 15% of the battery.
 
 ## How it works
 
-Every 30 seconds the app saves 14 numbers: how much the watch moved and turned, your heart rate, how much the time between beats varied, how your heart rate swung over the last four minutes at different speeds, and how regular your breathing was (heart rate rises and falls with each breath). In the morning, two small models trained on lab-scored nights turn those into sleep or wake, then light, deep or REM.
+Everything below is one real night from a sleep lab, run through the app. The models never trained on it, and it's a typical result: 69% of the night matches the lab.
+
+### 1. Finding heartbeats
+
+![The light sensor's signal, and the heartbeats found in it](how_beats.png)
+
+The heart rate sensor shines a light into your wrist and measures what comes back, 25 times a second. Each heartbeat pushes in more blood, which soaks up more of the light. That dip is easily lost in slower drifts, so a filter keeps only what changes at the speed of a heartbeat, and flips it so each beat is a peak.
+
+Stages show up in tiny changes from one beat to the next, and readings 40 ms apart are too coarse for that. So the app fits a curve through the top three readings of each peak to find where it really was. A gap that's more than 25% off from its neighbours is thrown out as a misread.
+
+### 2. What each stage does to your heart
+
+![Heart rate over four minutes of deep sleep and of REM sleep](how_swings.png)
+
+In deep sleep, your heart rate is nearly flat, with a small ripple from breathing: it speeds up as you breathe in and slows as you breathe out. In REM it wanders and jumps. Light sleep is somewhere in between.
+
+To put numbers on that, every 30 seconds the app runs a Fourier transform over the last four minutes of heart rate, which splits it into slow swings, medium swings and breathing. It saves 14 bytes:
+
+| | |
+|---|---|
+| Heart rate | average, spread, how many beats were found |
+| From one beat to the next | average change, how many changes were over 50 ms |
+| Swings in heart rate | size at four speeds |
+| Breathing | rate, how regular it is |
+| Movement | how much the watch moved, how fidgety that was, how far it turned |
+
+The raw signals aren't kept, so a whole night is under 27 KB.
+
+### 3. Comparing the night to itself
+
+![Twelve heart signals over a night, next to the stages the lab found](how_night.png)
+
+In the morning, those bytes become 12 heart signals. A resting heart rate of 45 is normal for one person and 70 for another, so each signal is measured against its own middle and spread for that night. You can already see stages: the first deep sleep is the blue patch on the left.
+
+### 4. The models
+
+![The signals around one minute, multiplied by each model's weights](how_model.png)
+
+There are two, one for deep sleep and one for REM, and each is just a grid of weights. To score a minute, the app takes the 12 minutes either side of it, multiplies every square by the weight in the same place, and adds it all up, along with a fixed starting number. Orange times orange or blue times blue counts for the stage, and a mix counts against it. The deep model mostly wants few slow swings, a narrow spread and no jumps. The REM model wants slow swings and a raised heart rate.
+
+Both live in [`app.js`](app.js) as `DEEP` and `REM`, 49 numbers each: 12 signals times four overlapping spans of time, plus the starting number. Each row works as a filter, so the watch slides it along its signal using Espruino's built-in convolution, one signal at a time to fit in memory.
+
+Heart signals also drift through the night in ways that look like REM, so a REM score is compared with the average of the three hours around it.
+
+### 5. From scores to stages
+
+![Deep and REM scores over the night, and the stages the app and the lab got from them](how_path.png)
+
+Taking the highest score each minute would flicker between stages. Real stages last, so every switch costs 3 points, and the app finds the path through the whole night with the best total (the Viterbi algorithm). It missed two REM periods here, where the score rose but not enough to be worth switching.
+
+### Awake or asleep
+
+That's a third model, `WAKE`, which works the same way but on movement alone. You're asleep from the first 20 minutes without waking. The lab's nights have no movement data, so for the pictures above the app was told when sleep started and ended, and its row never says awake.
+
+### Where the weights came from
+
+The stage models are logistic regressions trained on 83 nights of the [Haaglanden Medisch Centrum sleep staging database](https://physionet.org/content/hmc-sleep-staging/1.1/). Its heartbeats come from chest electrodes, so they were turned into a simulated light sensor signal and played through this app's own code, to train on what the watch would record. The wake model comes from 30 nights of [Apple Watch recordings by Walch et al.](https://physionet.org/content/sleep-accel/1.0.0/)
 
 Resting heart rate is the lowest half-hour average while you were asleep.
 
 ## How accurate it is
 
-The stages are estimates. The app's code was tested on nights from sleep labs that its models hadn't seen, where an expert had scored every 30 seconds from brain waves:
+The app's code was tested on nights from sleep labs that its models hadn't seen (48 for stages, 30 for falling asleep and waking), where an expert had scored every 30 seconds from brain waves:
 
 | | |
 |---|---|
@@ -37,8 +93,6 @@ The stages are estimates. The app's code was tested on nights from sleep labs th
 * Lying awake but still looks like sleep, so time awake in the night is the least reliable number.
 * If your heart rhythm is irregular (such as atrial fibrillation), the stages won't mean much.
 * It's not a medical device.
-
-The sleep and wake model comes from 30 nights of [Walch et al.'s Apple Watch recordings](https://physionet.org/content/sleep-accel/1.0.0/), and the stage model from 83 nights of the [Haaglanden Medisch Centrum sleep staging database](https://physionet.org/content/hmc-sleep-staging/1.1/), and it was tested on 48 others.
 
 ## Other sleep apps
 
