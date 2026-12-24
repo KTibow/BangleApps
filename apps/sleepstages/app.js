@@ -426,7 +426,8 @@ function menu() {
     if (getTime() < r.t + (MAXEP - 60) * 30) m["Carry on recording"] = () => record(1);
   }
   m["Start recording"] = () => record();
-  for (let i = N.length - 1; i >= 0; i--) m[day(N[i]) + ": " + hm(sleepMin(N[i]))] = () => showNight(i);
+  // not a for loop: Espruino gives all its functions the same i
+  N.map((n, i) => i).reverse().forEach(i => { m[day(N[i]) + ": " + hm(sleepMin(N[i]))] = () => showNight(i); });
   E.showMenu(m);
 }
 
