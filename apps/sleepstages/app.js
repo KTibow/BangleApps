@@ -363,15 +363,10 @@ function analyse() {
       if (v === last) h[h.length - 1] += 4; else h.push(v + 4);
       last = v;
     });
-    // lowest average heart rate over half an hour
-    let hr = column(r, 1, 0), ok = measured(hr), low = 999;
-    for (let i = s.on; i + 60 <= s.off; i += 10) {
-      let k = E.sum(ok.subarray(i, i + 60));
-      if (k > 30) low = Math.min(low, E.sum(hr.subarray(i, i + 60)) / k / 2 + 30);
-    }
+    let hr = column(r, 1, 0).subarray(s.on, s.off), avg = E.sum(hr) / E.sum(measured(hr)) / 2 + 30;
     let N = S.readJSON(RES, 1) || [];
     N = N.filter(x => x.rec != r.t);
-    N.push({ rec: r.t, t: r.t + s.on * 30, m: m, hr: Math.round(low), h: h });
+    N.push({ rec: r.t, t: r.t + s.on * 30, m: m, hr: Math.round(avg), h: h });
     N = N.slice(-30);
     S.writeJSON(RES, N);
     showNight(N.length - 1);
@@ -387,6 +382,11 @@ function day(n) { // named after the morning
   return require("locale").dow(d, 1) + " " + d.getDate() + " " + require("locale").month(d, 1);
 }
 
+// the median over the nights before this one, once there are 3
+function usual(N, i, f) {
+  if (i > 2) return N.slice(0, i).map(f).sort((a, b) => a - b)[i >> 1];
+}
+
 function showNight(i) {
   E.showMenu();
   let N = S.readJSON(RES, 1), n = N[i], r = Bangle.appRect, y = r.y, len = E.sum(n.h.map(v => v >> 2));
@@ -395,23 +395,26 @@ function showNight(i) {
   g.reset().clearRect(r);
   g.setFont("6x15").setFontAlign(-1, -1).drawString(day(n), 4, y + 2);
   g.setFontAlign(1, -1).drawString(time(n.t) + " - " + time(n.t + len * 30), 172, y + 2);
-  g.setFont("Vector", 22).setFontAlign(0, -1).drawString(hm(sleepMin(n)) + " asleep", 88, y + 22);
+  g.setFont("Vector", 22).setFontAlign(0, -1).drawString(hm(sleepMin(n)) + " asleep", 88, y + 19);
+  let len0 = usual(N, i, sleepMin), hr0 = usual(N, i, n => n.hr);
+  g.setFont("6x15");
+  if (len0) g.drawString("usually " + hm(len0), 88, y + 42);
   let x = 0, py;
   n.h.forEach(v => {
-    let w = v >> 2, s = v & 3, a = 4 + Math.round(x * 168 / len), b = 4 + Math.round((x + w) * 168 / len), t = y + 48 + ROWY[s] * 10;
+    let w = v >> 2, s = v & 3, a = 4 + Math.round(x * 168 / len), b = 4 + Math.round((x + w) * 168 / len), t = y + 64 + ROWY[s] * 11;
     x += w;
-    g.setColor(COL[s]).fillRect(a, t, Math.max(a, b - 1), t + 9);
-    if (py !== undefined) g.setColor(g.theme.fg).drawLine(a, Math.min(t, py) + 9, a, Math.max(t, py));
+    g.setColor(COL[s]).fillRect(a, t, Math.max(a, b - 1), t + 10);
+    if (py !== undefined) g.setColor(g.theme.fg).drawLine(a, Math.min(t, py) + 10, a, Math.max(t, py));
     py = t;
   });
-  [1, 2, 3, 0].forEach((s, k) => {
-    let a = k & 1 ? 93 : 4, t = y + 92 + (k >> 1) * 17;
-    g.setColor(COL[s]).fillRect(a, t + 4, a + 6, t + 10).setColor(g.theme.fg).setFont("6x15").setFontAlign(-1, -1);
-    g.drawString(NAME[s], a + 10, t);
-    // one night's light and deep totals aren't good enough to show (see the README)
-    if (k > 1) g.setFontAlign(1, -1).drawString(hm(n.m[s]).replace("0h ", ""), a + 79, t);
+  // names only: one night's minutes of each aren't good enough to show (see the README)
+  x = 4;
+  g.setFontAlign(-1, -1);
+  [1, 2, 3, 0].forEach(s => {
+    g.setColor(COL[s]).fillRect(x, y + 117, x + 6, y + 123).setColor(g.theme.fg).drawString(NAME[s], x + 9, y + 113);
+    x += 17 + g.stringWidth(NAME[s]);
   });
-  g.setFontAlign(-1, -1).drawString("Resting heart rate " + n.hr, 4, y + 126);
+  g.drawString("Heart rate " + n.hr + (hr0 ? ", usually " + hr0 : ""), 4, y + 133);
   Bangle.setUI({
     mode: "custom", back: menu,
     swipe: d => { if (d && N[i - d]) showNight(i - d); }

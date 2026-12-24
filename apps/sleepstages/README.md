@@ -1,6 +1,6 @@
 # Sleep Stages
 
-Shows when you fell asleep and woke up, how long you slept, a chart of your light, deep and REM sleep, and your resting heart rate (the lowest half-hour average), all on your watch.
+Shows when you fell asleep and woke up, a chart of your light, deep and REM sleep, and how your sleep length and heart rate compare with your usual, all on your watch.
 
 ![](screenshot_night.png)
 
@@ -8,7 +8,7 @@ Shows when you fell asleep and woke up, how long you slept, a chart of your ligh
 
 1. When you go to bed, open the app and tap `Start recording`. Wear the watch snugly. The backlight stays off, so the display won't light up the room.
 2. In the morning, press the button and tap `Yes`, or put the watch on its charger. It can then take half a minute to work out the night.
-3. Your last 30 nights are in the menu. While looking at one, swipe to see the night before or after.
+3. Your last 30 nights are in the menu. While looking at one, swipe to see the night before or after. From your fourth night, you also see your usual sleep length and heart rate.
 
 If an alarm goes off or you leave the app, recording stops, and everything up to then is kept. Open the app again and choose `Finish` to see the night, or `Carry on recording` if you're going back to sleep. A new recording replaces an unfinished one. Recordings can be up to 16 hours long.
 
@@ -76,6 +76,20 @@ If a stage lasts under 3 minutes, it's given to the stage before.
 
 On this night, the app agreed with the lab 69% of the time, which is average. It has no movement recorded, so the app couldn't find the time awake.
 
+### 7. Comparing with your usual
+
+Your usual is the median of the saved nights before this one. The heart rate is the night's average.
+
+These two were picked because they say something about the night. In [PMData](https://osf.io/vx4bk/), 15 people wore a Fitbit for about 1,460 nights and rated their mornings:
+
+* **Sleep length:** nights that were long for that person tended to get a better rating (correlation 0.23).
+* **Heart rate:** after alcohol it was 4.8 beats a minute higher on average, and higher for all 11 people with enough nights to compare. It also [goes up when you're ill](https://doi.org/10.1038/s41551-020-00640-6). It shows that a night was unusual, but says little about how you'll feel (correlation with feeling ready for the day −0.18, and about half that without the alcohol nights).
+
+What it doesn't show:
+
+* **A score for how rested you are.** Even from brain waves recorded in a lab, published models explain only [11–17%](https://doi.org/10.1016/j.biopsycho.2016.11.010) to [27–30%](https://doi.org/10.1016/j.biopsycho.2022.108290) of how people rate a night.
+* **How long you took to fall asleep.** It'd be off by 7.4 minutes on average, and always saying 10 minutes would be off by 6.4.
+
 ### Where the numbers come from
 
 There are no trained weights. The numbers were chosen on 83 nights of the [Haaglanden Medisch Centrum sleep staging database](https://physionet.org/content/hmc-sleep-staging/1.1/). Its ECG was turned into a simulated light sensor signal and run through the app's own code.
@@ -141,7 +155,7 @@ Stages were tested on 48 nights that weren't used for tuning. Falling asleep and
 | REM sleep | off by 30 minutes on average |
 
 * On these 48 nights, the app found 54 minutes of REM on average, and the lab found 75. On the 83 tuning nights, it was 68 and 67.
-* The watch shows light and deep sleep in the chart but not how many minutes of each you got, as one night's total isn't good enough. REM's is shown, but don't read much into it. On the tuning nights, giving every night the average share (25% deep, 18% REM, the rest light) got closer than the app: off by 35 minutes of light instead of 38, 29 of deep instead of 32, and 20 of REM instead of 24. The app's share of REM does go up and down with the lab's (correlation 0.37), but its share of deep doesn't (0.02). Decision trees with about 240 inputs were still off by 28 minutes of deep.
+* The watch only shows the stages in the chart, not how many minutes of each you got, as one night's totals aren't good enough. On the tuning nights, giving every night the average share (25% deep, 18% REM, the rest light) got closer than the app: off by 35 minutes of light instead of 38, 29 of deep instead of 32, and 20 of REM instead of 24. Time awake is no better: off by 13 minutes, and the usual share would be off by 12. The app's share of REM does go up and down with the lab's (correlation 0.37), but its share of deep doesn't (0.02). Decision trees with about 240 inputs were still off by 28 minutes of deep.
 * The app is better at when in the night deep and REM happen (see [What matters](#what-matters)).
 * The app changed stage 19 times a night, and the lab 25. A third of the app's changes were in the lab's chart too, within 3 minutes. By chance it'd be a tenth.
 * The stage nights used a simulated sensor signal, so real nights will probably be a bit worse.
