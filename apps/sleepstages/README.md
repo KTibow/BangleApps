@@ -1,6 +1,6 @@
 # Sleep Stages
 
-Shows when you fell asleep and woke up, how long you slept, your light, deep and REM sleep, and your resting heart rate, all on your watch.
+Shows when you fell asleep and woke up, how long you slept, your light, deep and REM sleep, and your resting heart rate (the lowest half-hour average), all on your watch.
 
 ![](screenshot_night.png)
 
@@ -16,23 +16,19 @@ The heart rate sensor is on all night. A similar recorder used 12–15% of the b
 
 ## How it works
 
-Everything below is one real night from a sleep lab, run through the app. In the lab, an expert looked at the sleeper's brain waves and labelled every 30 seconds as light, deep or REM. The app worked from heartbeats alone, as these lab nights have no wrist movement, and picked the same stage as the expert for 69% of the time asleep. That's typical for people its models never trained on.
+The pictures follow one night from a sleep lab, where an expert labelled every 30 seconds from brain waves. The app worked from heartbeats alone and agreed with the expert 69% of the time, which is typical for people it wasn't trained on.
 
 ### 1. Finding heartbeats
 
 ![The light sensor's signal, and the heartbeats found in it](how_beats.png)
 
-The heart rate sensor shines a light into your wrist and measures what comes back, 25 times a second. Each heartbeat pushes in more blood, which soaks up more of the light. That dip is easily lost in slower drifts, so a filter keeps only what changes at the speed of a heartbeat, and flips it so each beat is a peak.
+The heart rate sensor measures how much light your wrist reflects, 25 times a second. A band-pass filter keeps the heartbeat (0.65–3.6 Hz) and flips it, as more blood means less light. A smooth curve over each peak places the beat between readings. Gaps more than 25% off from their neighbours are thrown out.
 
-Some readings come late or go missing, so the app first evens them out to one every 40 ms. Then it draws a smooth curve over the top of each peak to place the beat between readings. A gap that's more than 25% off from its neighbours is thrown out as a misread.
-
-### 2. What each stage does to your heart
+### 2. Measuring heart rate swings
 
 ![Heart rate over four minutes of deep sleep and of REM sleep](how_swings.png)
 
-In deep sleep, your heart rate is nearly flat, with a small ripple from breathing: it speeds up as you breathe in and slows as you breathe out. In REM it wanders and jumps. Light sleep is somewhere in between.
-
-To put numbers on that, every 30 seconds the app runs a Fourier transform over the last four minutes of heart rate, which sorts its ups and downs by how long each one takes. Breathing is the 2–8 second ones. REM is full of the longer ones. It saves 14 bytes:
+In deep sleep, heart rate is steady, with a ripple from breathing. In REM it wanders. To measure that, a Fourier transform sorts the last four minutes of swings by how long they take. Every 30 seconds, the app saves 14 bytes:
 
 | Signal | What's saved |
 |---|---|
@@ -42,43 +38,37 @@ To put numbers on that, every 30 seconds the app runs a Fourier transform over t
 | Breathing | rate, how regular it is |
 | Movement | how much the watch moved, how fidgety that was, how far it turned |
 
-The raw signals aren't kept, so a whole night is under 27 KB.
-
-### 3. Comparing the night to itself
+### 3. Normalizing
 
 ![Twelve heart signals over a night, next to the stages the lab found](how_night.png)
 
-In the morning, those bytes become 12 heart signals. A resting heart rate of 45 is normal for one person and 70 for another, so each signal is measured against its own middle and spread for that night. You can already see stages: the first deep sleep is the blue patch on the left.
+In the morning, those become 12 heart signals, normalized to the night.
 
-### 4. The models
+### 4. Scoring
 
 ![The signals around one minute, multiplied by each model's weights](how_model.png)
 
-There are two, one for deep sleep and one for REM, and each is just a grid of weights. To score a minute, the app takes the 12 minutes either side of it, multiplies every square by the weight in the same place, and adds it all up, along with a fixed starting number. Orange times orange or blue times blue counts for the stage, and a mix counts against it. The deep model mostly wants small 50–125 second swings, a narrow spread and no jumps. The REM model wants big 50–125 second swings and a breathing rate that wanders, and counts 10–50 second swings against it.
+The deep and REM models are each a grid of weights: `DEEP` and `REM` in [`app.js`](app.js), 49 numbers each (12 signals × 4 time spans, plus a bias). A minute's score is the 25 minutes around it times the grid, added up. Each row of the grid runs as a filter, using Espruino's built-in convolution.
 
-Both live in [`app.js`](app.js) as `DEEP` and `REM`, 49 numbers each: 12 signals times four overlapping spans of time, plus the starting number. Each row works as a filter, so the watch slides it along its signal using Espruino's built-in convolution, one signal at a time to fit in memory.
+REM scores have their three-hour average subtracted, because heart signals drift through the night. On the test nights, that cut the average error in REM time from 35 minutes to 24.
 
-Heart signals also drift through the night in ways that look like REM, so a REM score is compared with the average of the three hours around it. On the test nights, that cut the average error in REM time from 35 minutes to 24.
-
-### 5. From scores to stages
+### 5. Picking stages
 
 ![Deep and REM scores over the night, and the stages the app and the lab got from them](how_path.png)
 
-Taking the highest score each minute would flicker between stages. Real stages last, so every switch costs 3 points, and the app finds the path through the whole night with the best total (the Viterbi algorithm). It missed two REM periods here, where the score rose but not enough to be worth switching.
+The Viterbi algorithm finds the best-scoring path through the night, where each switch costs 3 points. Here it missed two REM periods.
 
 ### Awake or asleep
 
-That's a third model, `WAKE`, which works the same way but on movement alone. You're asleep from the first 20 minutes without waking. The lab's nights have no movement data, so for the pictures above the app was told when sleep started and ended, and its row never says awake.
+A third model, `WAKE`, works the same way on movement. Sleep starts with the first 20 minutes without waking. The lab nights have no movement data, so the pictures use the lab's start and end of sleep.
 
-### Where the weights came from
+### Training
 
-The stage models are logistic regressions trained on 83 nights of the [Haaglanden Medisch Centrum sleep staging database](https://physionet.org/content/hmc-sleep-staging/1.1/). Its heartbeats come from chest electrodes, so they were turned into a simulated light sensor signal and played through this app's own code, to train on what the watch would record. The wake model comes from 30 nights of [Apple Watch recordings by Walch et al.](https://physionet.org/content/sleep-accel/1.0.0/)
+The stage models are logistic regressions trained on 83 nights of the [Haaglanden Medisch Centrum sleep staging database](https://physionet.org/content/hmc-sleep-staging/1.1/). Its ECG was turned into a simulated light sensor signal and run through the app's own code. The wake model comes from 30 nights of [Apple Watch recordings by Walch et al.](https://physionet.org/content/sleep-accel/1.0.0/)
 
-Resting heart rate is the lowest half-hour average while you were asleep.
+## What matters
 
-### What matters
-
-Here's what happens when a part is left out and the models are trained again. These scores are from the 83 training nights, always testing on people that weren't trained on. REM and Deep are how often a minute of that stage gets a higher score than a minute that isn't (0.5 is guessing). Agreement compares the finished chart to the expert's (0 is guessing, 1 is identical).
+Each row retrains the models without a part, and tests them on people they weren't trained on. REM and Deep are AUC (0.5 is guessing), and Agreement is Cohen's kappa (0 is guessing).
 
 | Left out | REM | Deep | Agreement |
 |---|---|---|---|
@@ -94,16 +84,15 @@ Here's what happens when a part is left out and the models are trained again. Th
 | Just the smooth curve | 0.93 | 0.91 | 0.46 |
 | Exact beats (heart rate averaged over 5 seconds) | 0.90 | 0.91 | 0.43 |
 
-* The minutes around matter most, then the long swings. One signal, the 50–125 second swings, does most of the work.
-* Average heart rate and the beat to beat numbers add nothing the swings don't already have.
-* Exact beat times help REM a bit and deep sleep not at all. The smooth curve makes the numbers cleaner, but hardly changes the stages.
-* The cost of switching doesn't make the stages more accurate. It takes the chart from 35 changes a night to 12, when the experts' had 26.
-* Small neural networks and decision trees did no better than one grid of weights per stage.
-* For awake or asleep, what matters is how long you've been still: judging each 30 seconds alone drops the score from 0.93 to 0.79. Adding heart rate didn't help.
+* The minutes around matter most, then the long swings.
+* Average heart rate and beat to beat changes add nothing the swings don't have.
+* The cost of switching doesn't change accuracy, but takes the chart from 35 changes a night to 12. The experts had 26.
+* Small neural networks and decision trees did no better.
+* For awake or asleep, judging each 30 seconds alone drops the AUC from 0.93 to 0.79. Heart rate doesn't help.
 
-### Speed and memory
+## Speed and memory
 
-These are estimates until it's timed on a watch. The app was timed in Espruino 2v29 on a PC, then scaled by how much faster the PC runs [Espruino's own speed test](https://www.espruino.com/Performance).
+Estimated from Espruino 2v29 on a PC, not yet timed on a watch:
 
 | Work | How often | Time |
 |---|---|---|
@@ -112,21 +101,19 @@ These are estimates until it's timed on a watch. The app was timed in Espruino 2
 | Turning 30 seconds into 14 bytes | every 30 seconds | 0.15–0.2 s |
 | Scoring 8 hours of sleep | once | 25 s |
 
-That's about an eighth of the processor's time while recording. The watch only keeps the newest sensor reading while JavaScript is busy, so the 30 second work is split into 6 steps with gaps between them.
+That's about an eighth of the processor's time while recording. The 30 second work is split into 6 steps, because the watch loses sensor readings while JavaScript is busy.
 
-Recording takes about 2,000 of the 12,000 blocks of memory, and scoring 8 hours up to 4,000. The three models are 116 numbers in total.
+Recording takes about 2,000 of the 12,000 blocks of memory, and scoring 8 hours up to 4,000. A night's recording is under 27 KB.
 
-### Why light, deep and REM
+## Why light, deep and REM
 
-Those are what experts label from brain waves, so the app can be checked against someone else's answer. There'd be nothing to check a sleep intensity score against.
+They're what experts label, so the app can be tested. Light is N1 and N2 together, because N1 can't be picked out from heartbeats: when the model called N1, it was right 33% of the time.
 
-Light is the expert's N1 and N2 together. N1 is the drowsy edge of sleep, and heartbeats can't pick it out: asked to pick the N1 minutes, the same kind of model was right 33% of the time, when picking at random would be right 14% of the time. Experts struggle too: [in one study](https://pmc.ncbi.nlm.nih.gov/articles/PMC3525994/), 63% of their votes on N1 matched the majority.
-
-Deep is N3, where slow brain waves fill at least a fifth of the 30 seconds. That's a line drawn across something gradual, and in the same study, a third of experts' votes on N3 went to N2. The app's deep score does follow the strength of those slow waves over the night (a correlation of 0.49, when the expert's own deep label gets 0.63), but hardly at all within light sleep (0.16). So it can tell deep from light, but not how deep, and the app shows stages instead of a depth curve. It was trained on the labels, and training on the waves themselves might do better.
+A depth curve would mostly be noise. The app's deep score follows the strength of slow brain waves over the whole night (correlation 0.49, against 0.63 for the expert's own deep label), but hardly within light sleep (0.16).
 
 ## How accurate it is
 
-The app's code was tested on nights from sleep labs that its models hadn't seen (48 for stages, 30 for falling asleep and waking), where an expert had scored every 30 seconds from brain waves:
+Tested on nights the models hadn't seen, 48 for stages and 30 for falling asleep and waking:
 
 | Result | How close it was |
 |---|---|
@@ -137,16 +124,14 @@ The app's code was tested on nights from sleep labs that its models hadn't seen 
 | Deep sleep | off by 32 minutes on average |
 | REM sleep | off by 24 minutes on average |
 
-* A lab night's stages were tested with the lab's heartbeats turned into a simulated heart rate sensor signal, so real nights will probably be a bit worse.
-* Lying awake but still looks like sleep, so time awake in the night is the least reliable number.
-* If your heart rhythm is irregular (such as atrial fibrillation), the stages won't mean much.
+* The stage nights used a simulated sensor signal, so real nights will probably be a bit worse.
+* Lying awake but still looks like sleep.
+* The stages won't mean much with an irregular heart rhythm, such as atrial fibrillation.
 * It's not a medical device.
 
 ## Other sleep apps
 
-[Sleep Log](https://banglejs.com/apps/?id=sleeplog) is the main one:
-
-| Question | Sleep Log | Sleep Stages |
+| Question | [Sleep Log](https://banglejs.com/apps/?id=sleeplog) | Sleep Stages |
 |---|---|---|
 | When does it run? | all the time, in the background | from when you start it at bedtime |
 | What does it look at? | total movement or heart rate for each 10 minutes | every heartbeat, and movement every 30 seconds |
@@ -155,8 +140,6 @@ The app's code was tested on nights from sleep labs that its models hadn't seen 
 | What does it cost? | very little, as the watch already measures movement | the heart rate sensor, all night |
 | What does it keep? | everything, with a web page and CSV files | the last 30 nights |
 | Does it work with other apps? | yes, such as Gadgetbridge, Sleep Summary and smart alarms | no |
-
-Movement says a lot about being asleep and little about which stage. On the Apple Watch nights, a model with only movement agreed with the expert on light, deep or REM no better than guessing (0.00). With only heart rate it got 0.47.
 
 [SleepPhaseAlarm](https://banglejs.com/apps/?id=sleepphasealarm) wakes you at a good moment before your alarm. Sleep Stages doesn't have an alarm, but works with the normal ones.
 
