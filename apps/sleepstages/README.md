@@ -22,7 +22,7 @@ The pictures follow one night from a sleep lab, where an expert labelled every 3
 
 ![The light sensor's signal, and the heartbeats found in it](how_beats.png)
 
-The heart rate sensor measures how much light your wrist reflects, 25 times a second. A band-pass filter keeps the heartbeat (0.65–3.6 Hz) and flips it, as more blood means less light. A smooth curve over each peak places the beat between readings. Gaps more than 25% off from their neighbours are thrown out.
+The heart rate sensor measures how much light your wrist reflects, 25 times a second. Readings are resampled to even 40 ms steps, then a band-pass filter keeps the heartbeat (0.65–3.6 Hz) and flips it, as more blood means less light. A smooth curve over each peak places the beat between readings. Gaps more than 25% off from their neighbours are thrown out.
 
 ### 2. Measuring heart rate swings
 
@@ -92,7 +92,7 @@ Each row retrains the models without a part, and tests them on people they weren
 
 ## Speed and memory
 
-Estimated from Espruino 2v29 on a PC, not yet timed on a watch:
+Timed in Espruino 2v29 on a PC and scaled by [its speed test](https://www.espruino.com/Performance), not yet timed on a watch:
 
 | Work | How often | Time |
 |---|---|---|
@@ -107,9 +107,9 @@ Recording takes about 2,000 of the 12,000 blocks of memory, and scoring 8 hours 
 
 ## Why light, deep and REM
 
-They're what experts label, so the app can be tested. Light is N1 and N2 together, because N1 can't be picked out from heartbeats: when the model called N1, it was right 33% of the time.
+They're what experts label, so the app can be tested. Light is N1 and N2 together, because N1 can't be picked out from heartbeats: when the model called N1, it was right 33% of the time (14% by chance).
 
-A depth curve would mostly be noise. The app's deep score follows the strength of slow brain waves over the whole night (correlation 0.49, against 0.63 for the expert's own deep label), but hardly within light sleep (0.16).
+This model can't give a depth curve. The app's deep score follows the strength of slow brain waves over the whole night (correlation 0.49, against 0.63 for the expert's own deep label), but hardly within light sleep (0.16).
 
 ## How accurate it is
 
