@@ -24,7 +24,7 @@ Everything below is one real night from a sleep lab, run through the app. The mo
 
 The heart rate sensor shines a light into your wrist and measures what comes back, 25 times a second. Each heartbeat pushes in more blood, which soaks up more of the light. That dip is easily lost in slower drifts, so a filter keeps only what changes at the speed of a heartbeat, and flips it so each beat is a peak.
 
-Stages show up in tiny changes from one beat to the next, and readings 40 ms apart are too coarse for that. So the app fits a curve through the top three readings of each peak to find where it really was. A gap that's more than 25% off from its neighbours is thrown out as a misread.
+In deep sleep, breathing can change the gap between beats by as little as 15 ms, and readings 40 ms apart are too coarse to see that. So the app fits a curve through the top three readings of each peak to find where it really was. A gap that's more than 25% off from its neighbours is thrown out as a misread.
 
 ### 2. What each stage does to your heart
 
@@ -32,13 +32,13 @@ Stages show up in tiny changes from one beat to the next, and readings 40 ms apa
 
 In deep sleep, your heart rate is nearly flat, with a small ripple from breathing: it speeds up as you breathe in and slows as you breathe out. In REM it wanders and jumps. Light sleep is somewhere in between.
 
-To put numbers on that, every 30 seconds the app runs a Fourier transform over the last four minutes of heart rate, which splits it into slow swings, medium swings and breathing. It saves 14 bytes:
+To put numbers on that, every 30 seconds the app runs a Fourier transform over the last four minutes of heart rate, which sorts its ups and downs by how long each one takes. Breathing is the 2–8 second ones. REM is full of the longer ones. It saves 14 bytes:
 
-| | |
+| Signal | What's saved |
 |---|---|
 | Heart rate | average, spread, how many beats were found |
 | From one beat to the next | average change, how many changes were over 50 ms |
-| Swings in heart rate | size at four speeds |
+| Swings in heart rate | size of the 2–8, 8–25, 10–50 and 50–125 second ones |
 | Breathing | rate, how regular it is |
 | Movement | how much the watch moved, how fidgety that was, how far it turned |
 
@@ -54,7 +54,7 @@ In the morning, those bytes become 12 heart signals. A resting heart rate of 45 
 
 ![The signals around one minute, multiplied by each model's weights](how_model.png)
 
-There are two, one for deep sleep and one for REM, and each is just a grid of weights. To score a minute, the app takes the 12 minutes either side of it, multiplies every square by the weight in the same place, and adds it all up, along with a fixed starting number. Orange times orange or blue times blue counts for the stage, and a mix counts against it. The deep model mostly wants few slow swings, a narrow spread and no jumps. The REM model wants slow swings and a raised heart rate.
+There are two, one for deep sleep and one for REM, and each is just a grid of weights. To score a minute, the app takes the 12 minutes either side of it, multiplies every square by the weight in the same place, and adds it all up, along with a fixed starting number. Orange times orange or blue times blue counts for the stage, and a mix counts against it. The deep model mostly wants small 50–125 second swings, a narrow spread and no jumps. The REM model wants big 50–125 second swings and a breathing rate that wanders, and counts 10–50 second swings against it.
 
 Both live in [`app.js`](app.js) as `DEEP` and `REM`, 49 numbers each: 12 signals times four overlapping spans of time, plus the starting number. Each row works as a filter, so the watch slides it along its signal using Espruino's built-in convolution, one signal at a time to fit in memory.
 
@@ -80,7 +80,7 @@ Resting heart rate is the lowest half-hour average while you were asleep.
 
 The app's code was tested on nights from sleep labs that its models hadn't seen (48 for stages, 30 for falling asleep and waking), where an expert had scored every 30 seconds from brain waves:
 
-| | |
+| Result | How close it was |
 |---|---|
 | Fell asleep | within 5 minutes on half the nights, within 16 on nine in ten |
 | Woke up | within 2 minutes on half the nights, within 25 on nine in ten |
