@@ -16,7 +16,7 @@ The heart rate sensor is on all night, which uses roughly 15% of the battery.
 
 ## How it works
 
-Everything below is one real night from a sleep lab, run through the app. In the lab, an expert looked at the sleeper's brain waves and labelled every 30 seconds as light, deep or REM. The app only sees heartbeats, and picked the same stage as the expert for 69% of the time asleep. That's typical for people its models never trained on.
+Everything below is one real night from a sleep lab, run through the app. In the lab, an expert looked at the sleeper's brain waves and labelled every 30 seconds as light, deep or REM. The app worked from heartbeats alone, as these lab nights have no wrist movement, and picked the same stage as the expert for 69% of the time asleep. That's typical for people its models never trained on.
 
 ### 1. Finding heartbeats
 
