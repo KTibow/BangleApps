@@ -24,7 +24,7 @@ Everything below is one real night from a sleep lab, run through the app. In the
 
 The heart rate sensor shines a light into your wrist and measures what comes back, 25 times a second. Each heartbeat pushes in more blood, which soaks up more of the light. That dip is easily lost in slower drifts, so a filter keeps only what changes at the speed of a heartbeat, and flips it so each beat is a peak.
 
-In deep sleep, breathing can change the gap between beats by as little as 15 ms, and readings 40 ms apart are too coarse to see that. So the app fits a curve through the top three readings of each peak to find where it really was. A gap that's more than 25% off from its neighbours is thrown out as a misread.
+In deep sleep, breathing can change the gap between beats by as little as 15 ms, and readings 40 ms apart are too coarse to see that. The real peak almost always falls between two readings. So the app takes the highest reading and the one on each side of it, draws a parabola through the three, and uses the top of that as the moment of the beat. A gap that's more than 25% off from its neighbours is thrown out as a misread.
 
 ### 2. What each stage does to your heart
 
