@@ -40,13 +40,13 @@ In deep sleep, heart rate is steady, with a ripple from breathing. In REM it wan
 
 ![Five heart signals over a night, next to the stages the lab found](how_night.png)
 
-In the morning, the three swings, the change in breathing rate and the change in heart rate are normalized to the night.
+In the morning, the three swings, the change in breathing rate and the change in heart rate are normalized to the night. Movement is counted from what the accelerometer reads when still.
 
 ### 4. Scoring
 
-![The signals around one minute, multiplied by each model's weights](how_model.png)
+![The signals around a moment of deep sleep, of REM and awake, multiplied by each model's weights](how_model.png)
 
-The deep and REM models are each a grid of weights: `DEEP` and `REM` in [`app.js`](app.js), 21 numbers each (5 signals × 4 time spans, plus a bias). A minute's score is the 25 minutes around it times the grid, added up. Each row of the grid runs as a filter, using Espruino's built-in convolution.
+The deep, REM and awake models are each a grid of weights: `DEEP`, `REM` and `WAKE` in [`app.js`](app.js). Deep and REM look at heart signals, and awake looks at movement (this night doesn't have any, so that one's from another lab). A score is the minutes around it times the grid, added up, plus a bias. Each row of the grid runs as a filter, using Espruino's built-in convolution.
 
 REM scores have their three-hour average subtracted, because heart signals drift through the night. On the training nights, that cut the average error in REM time from 32 minutes to 27, scoring each night with a model that hadn't seen it.
 
@@ -54,11 +54,7 @@ REM scores have their three-hour average subtracted, because heart signals drift
 
 ![Deep and REM scores over the night, and the stages the app and the lab got from them](how_path.png)
 
-The Viterbi algorithm finds the best-scoring path through the night, where each switch costs 3 points. Here it missed the last REM period, and found one that wasn't there after an hour and a half.
-
-### Awake or asleep
-
-A third model, `WAKE`, works the same way on movement. Sleep starts with the first 20 minutes without waking. The lab nights have no movement data, so the pictures use the lab's start and end of sleep.
+Sleep starts with the first 20 minutes without waking, and ends with the last. In between, a high awake score counts as awake. For the rest, the Viterbi algorithm finds the best-scoring path through light, deep and REM, where each switch costs 3 points. This night used the lab's start and end of sleep. The app missed the last REM period, and found one that wasn't there after an hour and a half.
 
 ### Training
 
