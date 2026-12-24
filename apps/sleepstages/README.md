@@ -28,7 +28,7 @@ The heart rate sensor measures how much light your wrist reflects, 25 times a se
 
 ![Four minutes of heart rate in deep sleep and in REM, split into slow and fast swings](how_swings.png)
 
-In deep sleep, heart rate is steady, with a ripple from breathing. In REM it wanders. A Fourier transform of four minutes at a time measures two kinds of swings: slow ones that take 50–125 seconds, and fast ones that take 10–50. Every 30 seconds, the app saves 5 bytes:
+In deep sleep, heart rate is steady, with a ripple from breathing. In REM it wanders. A Fourier transform of four minutes at a time measures two kinds of swings: slow ones that take 50–125 seconds, and fast ones that take 10–50. That's heart rate variability (HRV), in the app's own two bands: the slow one is part of the standard VLF band (25–333 seconds), and the fast one overlaps VLF and LF (7–25 seconds). Every 30 seconds, the app saves 5 bytes:
 
 | Signal | What's saved |
 |---|---|
@@ -141,7 +141,8 @@ Stages were tested on 48 nights that weren't used for tuning. Falling asleep and
 | REM sleep | off by 30 minutes on average |
 
 * On these 48 nights, the app found 54 minutes of REM on average, and the lab found 75. On the 83 tuning nights, it was 68 and 67.
-* Don't read much into one night's deep total. On the tuning nights it was off by 32 minutes on average, and guessing 93 minutes every night would've been off by 29. REM did better than guessing: off by 24 minutes instead of 29.
+* Don't read much into one night's deep or REM total. On the tuning nights, giving every night the average share (25% deep, 18% REM) got closer than the app: off by 29 minutes of deep instead of 32, and 20 of REM instead of 24. The app's share of REM does go up and down with the lab's (correlation 0.37), but its share of deep doesn't (0.02). Decision trees with about 240 inputs were still off by 28 minutes of deep.
+* The app is better at when in the night deep and REM happen (see [What matters](#what-matters)).
 * The app changed stage 19 times a night, and the lab 25. A third of the app's changes were in the lab's chart too, within 3 minutes. By chance it'd be a tenth.
 * The stage nights used a simulated sensor signal, so real nights will probably be a bit worse.
 * Lying awake but still looks like sleep.
