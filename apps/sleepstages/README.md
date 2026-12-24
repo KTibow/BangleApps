@@ -80,6 +80,7 @@ Each row retrains the models without a part, and tests them on people they weren
 | Comparing to the night itself, and REM to the 3 hours around | 0.92 | 0.91 | 0.42 |
 | Even 40 ms steps and the smooth curve | 0.88 | 0.89 | 0.42 |
 | Just the smooth curve | 0.91 | 0.91 | 0.46 |
+| Exact beats (heart rate averaged over 5 seconds) | 0.89 | 0.91 | 0.43 |
 
 * The minutes around matter most.
 * The cost of switching doesn't change accuracy, but takes the chart from 35 changes a night to 12. The experts had 26.
