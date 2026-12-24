@@ -146,8 +146,11 @@ function spread(a, b) { // SD in mg of samples a to b
 // swings in heart rate from FFT bins a to b, in 0.001 bpm
 function band(f, a, b) { return Math.sqrt(2 * E.variance(f.subarray(a, b), 0)) * 1000; }
 
+// The watch only keeps the newest sensor sample while JS is busy, so the slow part (the spectrum) is
+// done in short steps with time for samples in between
 function closeEpoch(next) {
   "ram";
+  if (nRows > 9) saveRows(1);
   let r = new Uint8Array(NSIG);
   if (na > 100) {
     r[0] = lg(spread(0, na));
@@ -168,30 +171,39 @@ function closeEpoch(next) {
       r[6] = lg(1000 * Math.sqrt(sD / nd));
       r[7] = 1 + Math.round(100 * n50 / nd);
     }
-    // spectrum of the last 256 s of heart rate, tapered at both ends (done after the FFT, where
-    // it's just a mix of neighbouring bins, as that's far less work)
-    let u = new Float32Array(512), w = new Float32Array(512), f = new Float32Array(116);
+    let u = new Float32Array(512);
     u.set(hg.subarray(hp, 512), 0);
     u.set(hg.subarray(0, hp), 512 - hp);
-    E.FFT(u, w);
-    for (let i = 2; i < 116; i++) {
-      let a = u[i] - (u[i - 1] + u[i + 1]) / 2, b = w[i] - (w[i - 1] + w[i + 1]) / 2;
-      f[i] = Math.sqrt(a * a + b * b);
-    }
-    r[8] = lg(band(f, 2, 6));
-    r[9] = lg(band(f, 5, 27));
-    r[10] = lg(band(f, 10, 31));
-    let h = band(f, 31, 116), k = 31;
-    r[11] = lg(h);
-    for (let i = 31; i < 116; i++) if (f[i] > f[k]) k = i;
-    r[12] = Math.min(100, Math.round(100 * Math.pow(band(f, k - 7, k + 8) / h, 2)));
-    r[13] = Math.round(k * 45 / 64);
+    setTimeout(spectrum, 50, u, nRows);
   }
   r.forEach((v, i) => { rows[i * 10 + nRows] = v; });
   nRows++;
-  if (nRows > 9 || next > nEp + 1) saveRows();
+  if (next > nEp + 1) saveRows();
+  else if (nRows > 9) setTimeout(saveRows, 2000, 1);
   na = n = sI = sH = sH2 = nd = sD = n50 = 0;
   nEp = next;
+}
+
+// signals 8-13 of finished epoch e, from the last 256 s of heart rate. Tapered at both ends, but after
+// the FFT, where it's just a mix of neighbouring bins, as that's far less work
+function spectrum(u, e) {
+  let w = new Float32Array(512), f = new Float32Array(116), k = 31, i = 2;
+  let bins = () => {
+    "ram";
+    for (let j = 0; j < 38; j++, i++) {
+      let a = u[i] - (u[i - 1] + u[i + 1]) / 2, b = w[i] - (w[i - 1] + w[i + 1]) / 2;
+      f[i] = Math.sqrt(a * a + b * b);
+      if (i > k && f[i] > f[k]) k = i;
+    }
+    setTimeout(i < 116 ? bins : bands, 50);
+  };
+  let bands = () => {
+    let h = band(f, 31, 116);
+    [lg(band(f, 2, 6)), lg(band(f, 5, 27)), lg(band(f, 10, 31)), lg(h),
+      Math.min(100, Math.round(100 * Math.pow(band(f, k - 7, k + 8) / h, 2))), Math.round(k * 45 / 64)].forEach((v, j) => { rows[80 + j * 10 + e] = v; });
+  };
+  E.FFT(u, w);
+  setTimeout(bins, 50);
 }
 
 // done: nEp is still being filled, rather than just finished

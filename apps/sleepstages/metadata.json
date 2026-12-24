@@ -3,7 +3,7 @@
   "name": "Sleep Stages",
   "version": "0.01",
   "author": "KTibow",
-  "description": "Records your night with the heart rate sensor and accelerometer, then shows when you fell asleep and woke, light, deep and REM sleep, and your resting heart rate. All worked out on the watch.",
+  "description": "Records your night with the heart rate sensor and accelerometer, then shows when you fell asleep and woke, your light, deep and REM sleep, and your resting heart rate, all on the watch.",
   "icon": "app.png",
   "type": "app",
   "tags": "tool,health",
