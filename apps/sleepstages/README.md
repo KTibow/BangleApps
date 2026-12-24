@@ -34,9 +34,9 @@ In deep sleep, heart rate is steady, with a ripple from breathing. In REM it wan
 |---|---|
 | Swings in heart rate | size of the 50–125 second ones, size of the 10–50 second ones, how the 8–25 second ones compare to the 2–8 second ones |
 | Rates | heart rate, breathing rate |
-| Movement | how much the watch moved, how fidgety that was, how far it turned |
+| Movement | standard deviation of acceleration (movement), geometric mean of the standard deviations of its six 5 second pieces (fidgeting), how far the watch turned |
 
-Scoring uses the first two sizes, the rates and the fidgeting.
+Scoring uses the first two sizes, the rates and the fidgeting. Rolling over once only raises one of the six pieces, so fidgeting stays high only while you keep moving.
 
 ### 3. Normalizing
 
