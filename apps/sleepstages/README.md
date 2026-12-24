@@ -1,6 +1,6 @@
 # Sleep Stages
 
-Shows when you fell asleep and woke up, how long you slept, your light, deep and REM sleep, and your resting heart rate (the lowest half-hour average), all on your watch.
+Shows when you fell asleep and woke up, how long you slept, a chart of your light, deep and REM sleep, and your resting heart rate (the lowest half-hour average), all on your watch.
 
 ![](screenshot_night.png)
 
@@ -141,7 +141,7 @@ Stages were tested on 48 nights that weren't used for tuning. Falling asleep and
 | REM sleep | off by 30 minutes on average |
 
 * On these 48 nights, the app found 54 minutes of REM on average, and the lab found 75. On the 83 tuning nights, it was 68 and 67.
-* Don't read much into one night's deep or REM total. On the tuning nights, giving every night the average share (25% deep, 18% REM) got closer than the app: off by 29 minutes of deep instead of 32, and 20 of REM instead of 24. The app's share of REM does go up and down with the lab's (correlation 0.37), but its share of deep doesn't (0.02). Decision trees with about 240 inputs were still off by 28 minutes of deep.
+* The watch shows light and deep sleep in the chart but not how many minutes of each you got, as one night's total isn't good enough. REM's is shown, but don't read much into it. On the tuning nights, giving every night the average share (25% deep, 18% REM, the rest light) got closer than the app: off by 35 minutes of light instead of 38, 29 of deep instead of 32, and 20 of REM instead of 24. The app's share of REM does go up and down with the lab's (correlation 0.37), but its share of deep doesn't (0.02). Decision trees with about 240 inputs were still off by 28 minutes of deep.
 * The app is better at when in the night deep and REM happen (see [What matters](#what-matters)).
 * The app changed stage 19 times a night, and the lab 25. A third of the app's changes were in the lab's chart too, within 3 minutes. By chance it'd be a tenth.
 * The stage nights used a simulated sensor signal, so real nights will probably be a bit worse.

@@ -407,7 +407,9 @@ function showNight(i) {
   [1, 2, 3, 0].forEach((s, k) => {
     let a = k & 1 ? 93 : 4, t = y + 92 + (k >> 1) * 17;
     g.setColor(COL[s]).fillRect(a, t + 4, a + 6, t + 10).setColor(g.theme.fg).setFont("6x15").setFontAlign(-1, -1);
-    g.drawString(NAME[s], a + 10, t).setFontAlign(1, -1).drawString(hm(n.m[s]).replace("0h ", ""), a + 79, t);
+    g.drawString(NAME[s], a + 10, t);
+    // one night's light and deep totals aren't good enough to show (see the README)
+    if (k > 1) g.setFontAlign(1, -1).drawString(hm(n.m[s]).replace("0h ", ""), a + 79, t);
   });
   g.setFontAlign(-1, -1).drawString("Resting heart rate " + n.hr, 4, y + 126);
   Bangle.setUI({
