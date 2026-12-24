@@ -88,11 +88,11 @@ Timed in Espruino 2v29 on a PC and scaled by [its speed test](https://www.esprui
 | Work | How often | Time |
 |---|---|---|
 | One light reading: filter it, look for a beat | 24 a second | 3 ms |
-| One accelerometer reading | 12 a second | 3 ms |
+| One accelerometer reading | 12 a second | 1 ms |
 | Turning 30 seconds into 8 bytes | every 30 seconds | 0.15 s |
-| Scoring 8 hours of sleep | once | 13 s |
+| Scoring 8 hours of sleep | once | 10 s |
 
-That's about an eighth of the processor's time while recording. The 30 second work is split into 6 steps, because the watch loses sensor readings while JavaScript is busy.
+That's about a tenth of the processor's time while recording. The 30 second work is split into 6 steps, because the watch loses sensor readings while JavaScript is busy.
 
 Recording takes about 1,800 of the 12,000 blocks of memory, and scoring 8 hours up to 4,200. A night's recording is 15 KB.
 

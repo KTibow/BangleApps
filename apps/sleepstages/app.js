@@ -58,38 +58,33 @@ function beat(t) {
   }
 }
 
-// one 25 Hz sample: filter it, then a peak is a maximum followed by a big enough fall
-function grid(t, v) {
-  "ram";
-  ring[rp] = v;
-  rp = (rp + 1) % 51;
-  let y = E.convolve(FIR, ring, rp), a = Math.abs(y);
-  am += (Math.min(a, 4 * am) - am) * 0.004;
-  if (up) {
-    if (y > pk) { pk = y; pt = t; pa = py; pf = 1; }
-    else {
-      if (pf) { pb = y; pf = 0; }
-      if (y < pk - am) {
-        up = 0; mn = y;
-        beat(pt + 0.02 * (pa - pb) / (pa - 2 * pk + pb));
-      }
-    }
-  } else if (y < mn) mn = y;
-  else if (y > mn + am) { up = 1; pk = y; pt = t; pa = py; pf = 1; }
-  py = y;
-}
-
+// one sensor reading: resample to 25 Hz and filter, then a peak is a maximum followed by a big enough fall
 function sample(t, v) {
   "ram";
-  let dt = t - lt;
+  let dt = t - lt, g = ng * 0.04;
   if (dt > 2 || dt <= 0) { // gap: start again
     ring.fill(v);
     ng = Math.ceil(t * 25);
+    g = ng * 0.04;
     up = 0; mn = py = 0;
   }
-  let g = ng * 0.04;
   while (g <= t) {
-    grid(g, v - (v - lv) * (t - g) / dt);
+    ring[rp] = v - (v - lv) * (t - g) / dt;
+    rp = (rp + 1) % 51;
+    let y = E.convolve(FIR, ring, rp), a = y < 0 ? -y : y;
+    am += ((a < 4 * am ? a : 4 * am) - am) * 0.004;
+    if (up) {
+      if (y > pk) { pk = y; pt = g; pa = py; pf = 1; }
+      else {
+        if (pf) { pb = y; pf = 0; }
+        if (y < pk - am) {
+          up = 0; mn = y;
+          beat(pt + 0.02 * (pa - pb) / (pa - 2 * pk + pb));
+        }
+      }
+    } else if (y < mn) mn = y;
+    else if (y > mn + am) { up = 1; pk = y; pt = g; pa = py; pf = 1; }
+    py = y;
     g = ++ng * 0.04;
   }
   lt = t; lv = v;
@@ -101,9 +96,8 @@ function onPPG(h) {
   if (h.vcPPGoffs !== offs) { offs = h.vcPPGoffs; badT = t + 3; }
   // samples from the sensor's FIFO can arrive several at once: space them out backwards
   if (t - pendT > 0.012 || pend.length > 9) {
-    let m = pend.length, d = Math.min(0.041, (pendT - lt) / m);
-    pend.forEach((v, i) => sample(pendT - (m - 1 - i) * d, v));
-    pend = [];
+    let m = pend.length, d = m > 1 ? Math.min(0.041, (pendT - lt) / m) : 0;
+    while (m--) sample(pendT - m * d, pend.shift());
   }
   pendT = t;
   if (h.isWearing) pend.push(h.raw);
@@ -116,9 +110,9 @@ function onAccel(a) {
   if (na > 419) return;
   // median of 3, as the accelerometer has single sample spikes while the HRM is on
   let x = a.x * 4096, y = a.y * 4096, z = a.z * 4096;
-  ax[na] = Math.max(Math.min(x, x1), Math.min(Math.max(x, x1), x2));
-  ay[na] = Math.max(Math.min(y, y1), Math.min(Math.max(y, y1), y2));
-  az[na] = Math.max(Math.min(z, z1), Math.min(Math.max(z, z1), z2));
+  ax[na] = x > x1 ? (x1 > x2 ? x1 : x < x2 ? x : x2) : x > x2 ? x : x1 < x2 ? x1 : x2;
+  ay[na] = y > y1 ? (y1 > y2 ? y1 : y < y2 ? y : y2) : y > y2 ? y : y1 < y2 ? y1 : y2;
+  az[na] = z > z1 ? (z1 > z2 ? z1 : z < z2 ? z : z2) : z > z2 ? z : z1 < z2 ? z1 : z2;
   na++;
   x2 = x1; x1 = x; y2 = y1; y1 = y; z2 = z1; z1 = z;
 }
@@ -310,7 +304,8 @@ function weigh(o, model, spans, step, x, k) {
     let w = model[1][k * spans.length + i] / (s[1] - s[0] + 1);
     for (let j = s[0]; j <= s[1]; j++) f[24 + j] += w;
   });
-  for (let i = 0; i < o.length; i++) o[i] += E.convolve(f, x, i * step);
+  // convolve steps through x to get to an offset, so only give it the part it needs
+  o.set(o.map((v, i) => v + E.convolve(f, x.subarray(i * step, i * step + 50), 0)));
 }
 
 // run bytes through a table, leaving room for the filter at both ends
@@ -318,6 +313,17 @@ function lookup(v, table) {
   let o = new Float32Array(v.length + 50);
   E.mapInPlace(v, o.subarray(24), table);
   return o;
+}
+
+// how much a rate changes from each epoch to the next, 1 to 21, or 0 where it wasn't measured
+function change(a) {
+  "ram";
+  let p = a[0];
+  return a.map(v => {
+    let d = v ? 1 + Math.min(20, Math.abs(v - p)) : 0;
+    p = v;
+    return d;
+  });
 }
 
 // log-odds of being awake for each epoch, from how much the watch moves
@@ -349,13 +355,7 @@ function stageOdds(r, on, off) {
     weigh(R, REM, RSPANS, 2, w, k++);
   };
   // the spectrum covers the last 256 s, so its middle is about 4 epochs back
-  let hr = column(r, 3, 0), br = column(r, 7, 4), a = new Uint8Array(n), b = new Uint8Array(n);
-  for (let i = 0; i < n; i++) { // how much breathing rate and heart rate change between epochs
-    let j = i ? i - 1 : 0;
-    if (br[i]) a[i] = 1 + Math.min(20, Math.abs(br[i] - br[j]));
-    if (hr[i]) b[i] = 1 + Math.min(20, Math.abs(hr[i] - hr[j]));
-  }
-  [column(r, 4, 4), column(r, 5, 4), column(r, 6, 4), a, b].forEach(v => add(v));
+  [column(r, 4, 4), column(r, 5, 4), column(r, 6, 4), change(column(r, 7, 4)), change(column(r, 3, 0))].forEach(v => add(v));
   return [D, R];
 }
 
@@ -420,9 +420,10 @@ function analyse() {
       last = v;
     });
     // lowest average heart rate over half an hour
-    let hr = column(r, 3, 0), low = 999;
+    let hr = column(r, 3, 0), ok = new Uint8Array(r.n), low = 999;
+    E.mapInPlace(hr, ok, new Uint8Array(256).fill(1, 1));
     for (let i = s.on; i + 60 <= s.off; i += 10) {
-      let k = E.sum(tally(hr, i, i + 60));
+      let k = E.sum(ok.subarray(i, i + 60));
       if (k > 30) low = Math.min(low, E.sum(hr.subarray(i, i + 60)) / k / 2 + 30);
     }
     let N = S.readJSON(RES, 1) || [];
