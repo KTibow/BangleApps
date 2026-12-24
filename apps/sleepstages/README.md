@@ -1,6 +1,6 @@
 # Sleep Stages
 
-Shows when you fell asleep and woke up, how long you slept, your light, deep and REM sleep, and your resting heart rate. The watch works it all out itself: there's no phone app or settings.
+Shows when you fell asleep and woke up, how long you slept, your light, deep and REM sleep, and your resting heart rate, all on your watch.
 
 ![](screenshot_night.png)
 
