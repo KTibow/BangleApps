@@ -1,21 +1,17 @@
 /* Sleep Stages: records the night and scores it, all on the watch.
 
-While recording, each 30 s epoch becomes 14 bytes in REC, stored signal by signal:
+While recording, each 30 s epoch becomes 8 bytes in REC, stored signal by signal:
   0 movement        25*ln(mg), SD of wrist acceleration over the epoch
   1 fidgeting       25*ln(mg), geometric mean of the SDs of six 5 s pieces
   2 posture change  degrees between this epoch's mean arm angle and the last one's
   3 heart rate      2*(bpm-30)
-  4 good beats      count
-  5 HR spread       25*ln(0.01 bpm)
-  6 RMSSD           25*ln(ms)
-  7 pNN50           1 + % of beat to beat changes over 50 ms
-  8-11 HR swings    25*ln(0.001 bpm) at 0.008-0.02, 0.02-0.1, 0.04-0.12, 0.12-0.45 Hz
-  12 breathing regularity, % of the 0.12-0.45 Hz power within 0.03 Hz of its peak
-  13 breathing rate 3*breaths/min
-8-13 come from the last 256 s of beats. 0 = couldn't be measured, 255 = no recording. */
+  4, 5 HR swings    25*ln(0.001 bpm) at 0.008-0.02 and 0.02-0.1 Hz
+  6 HR swings       128 + 25*ln(those at 0.04-0.12 Hz / those at 0.12-0.45 Hz)
+  7 breathing rate  3*breaths/min
+4-7 come from the last 256 s of beats. 0 = couldn't be measured, 255 = no recording. */
 const S = require("Storage");
 const REC = "sleepstages.rec", RES = "sleepstages.json";
-const NSIG = 14, MAXEP = 1920; // 16 h
+const NSIG = 8, MAXEP = 1920; // 16 h
 
 // ---------------------------------------------------------------- recording
 let T0;            // start of the night, s
@@ -29,9 +25,9 @@ let pend = [], pendT = 0;       // samples that arrived together
 let lt = 0, lv = 0, ng = 0;     // last sample, next 25 Hz grid point
 let offs = 0, badT = 0;         // LED level steps spoil the next 3 s
 let py = 0, pk = 0, pt = 0, pa = 0, pb = 0, pf = 0, up = 0, mn = 0, am = 100;
-let lb = 0, ib = new Float32Array(15), tb = new Float32Array(15), bp = 0, pok = 0, pib = 0, pbt = 0;
+let lb = 0, ib = new Float32Array(15), tb = new Float32Array(15), bp = 0, pbt = 0;
 let hg = new Float32Array(512), hp = 0, ht = 0, lh = 60; // heart rate at 2 Hz
-let n = 0, sI = 0, sH = 0, sH2 = 0, nd = 0, sD = 0, n50 = 0; // this epoch's beats
+let n = 0, sI = 0;             // this epoch's beats
 let ax = new Int16Array(420), ay = new Int16Array(420), az = new Int16Array(420), na = 0;
 let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0, gx = 0, gy = 0, gz = 0;
 
@@ -48,15 +44,9 @@ function beat(t) {
   let c = (bp + 7) % 15;
   i = ib[c]; t = tb[c];
   let m = new Float32Array(ib).sort()[7];
-  let ok = i > 0.4 && i < 1.7 && Math.abs(i - m) < 0.25 * m && t > badT;
-  if (ok) {
+  if (i > 0.4 && i < 1.7 && Math.abs(i - m) < 0.25 * m && t > badT) {
     let h = 60 / i;
-    n++; sI += i; sH += h; sH2 += h * h;
-    if (pok) {
-      let d = Math.abs(i - pib);
-      nd++; sD += d * d;
-      if (d > 0.05) n50++;
-    }
+    n++; sI += i;
     if (t - ht > 256) ht = t - 256;
     let k = (h - lh) / (t - pbt);
     while (ht < t) {
@@ -64,9 +54,8 @@ function beat(t) {
       hp = (hp + 1) & 511;
       ht += 0.5;
     }
-    lh = h; pbt = t; pib = i;
+    lh = h; pbt = t;
   }
-  pok = ok;
 }
 
 // one 25 Hz sample: filter it, then a peak is a maximum followed by a big enough fall
@@ -96,7 +85,7 @@ function sample(t, v) {
   if (dt > 2 || dt <= 0) { // gap: start again
     ring.fill(v);
     ng = Math.ceil(t * 25);
-    up = pok = 0; mn = py = 0;
+    up = 0; mn = py = 0;
   }
   let g = ng * 0.04;
   while (g <= t) {
@@ -165,12 +154,6 @@ function closeEpoch(next) {
   }
   if (n > 9) {
     r[3] = Math.min(250, Math.round(2 * (60 * n / sI - 30)));
-    r[4] = n;
-    r[5] = lg(100 * Math.sqrt(Math.max(0, sH2 / n - sH * sH / n / n)));
-    if (nd > 7) {
-      r[6] = lg(1000 * Math.sqrt(sD / nd));
-      r[7] = 1 + Math.round(100 * n50 / nd);
-    }
     let u = new Float32Array(512);
     u.set(hg.subarray(hp, 512), 0);
     u.set(hg.subarray(0, hp), 512 - hp);
@@ -180,11 +163,11 @@ function closeEpoch(next) {
   nRows++;
   if (next > nEp + 1) saveRows();
   else if (nRows > 9) setTimeout(saveRows, 2000, 1);
-  na = n = sI = sH = sH2 = nd = sD = n50 = 0;
+  na = n = sI = 0;
   nEp = next;
 }
 
-// signals 8-13 of finished epoch e, from the last 256 s of heart rate. Tapered at both ends, but after
+// signals 4-7 of finished epoch e, from the last 256 s of heart rate. Tapered at both ends, but after
 // the FFT, where it's just a mix of neighbouring bins, as that's far less work
 function spectrum(u, e) {
   let w = new Float32Array(512), f = new Float32Array(116), k = 31, i = 2;
@@ -198,9 +181,8 @@ function spectrum(u, e) {
     setTimeout(i < 116 ? bins : bands, 50);
   };
   let bands = () => {
-    let h = band(f, 31, 116);
-    [lg(band(f, 2, 6)), lg(band(f, 5, 27)), lg(band(f, 10, 31)), lg(h),
-      Math.min(100, Math.round(100 * Math.pow(band(f, k - 7, k + 8) / h, 2))), Math.round(k * 45 / 64)].forEach((v, j) => { rows[80 + j * 10 + e] = v; });
+    [lg(band(f, 2, 6)), lg(band(f, 5, 27)), Math.max(1, Math.min(250, lg(band(f, 10, 31)) - lg(band(f, 31, 116)) + 128)), Math.round(k * 45 / 64)]
+      .forEach((v, j) => { rows[40 + j * 10 + e] = v; });
   };
   E.FFT(u, w);
   setTimeout(bins, 50);
@@ -292,11 +274,12 @@ function column(r, c, lag) {
   return a;
 }
 
-// how often each value comes up in a[i] to a[j-1], added to h, and from that the value a fraction p of
-// the way up the measured ones
-function count(h, a, i, j, d) {
+// how often each value comes up in a[i] to a[j-1], and from that the value a fraction p of the way up
+// the measured ones
+function tally(a, i, j) {
   "ram";
-  for (; i < j; i++) if (a[i]) h[a[i]] += d;
+  let h = new Uint16Array(256);
+  for (; i < j; i++) if (a[i]) h[a[i]]++;
   return h;
 }
 function at(h, p) {
@@ -305,15 +288,14 @@ function at(h, p) {
   while (k >= 0 && v < 255) k -= h[++v];
   return v;
 }
-function tally(a, i, j) { return count(new Uint16Array(256), a, i, j, 1); }
 
 /* WEIGHTS: made by logistic regression on lab-scored nights, see the README. [bias, [weights]] */
 const WSPANS = [[0, 0], [-2, 2], [-5, 5], [-10, 10], [-20, 20]]; // epochs
 const WAKE = [-4.059, [-.092,-1.497,-1.15,-.892,1.59,1.418,2.44,3.002,3.178,5.496,.028,.747,.895,.281,.203,.616,1.55,0,0,0]];
 const WAKECUT = -0.8;
 const SPANS = [[-2, 3], [-10, 11], [-24, -7], [8, 25]]; // epochs
-const DEEP = [-.006, [.279,.371,-.563,.079,-.84,.043,.294,.249,.22,-.158,.083,-.114,-.04,.194,-.114,.092,.165,-.988,-1.268,-.293,.294,.015,.346,.304,-.161,-.303,-.053,.14,.028,.006,-.13,.024,-.04,-.003,.117,-.271,.094,-.097,.253,-.065,-.246,-.297,-.355,-.236,-.693,-.132,-.525,.109]];
-const REM = [-1.439, [.382,.331,-.324,-.035,.11,.413,.634,-.057,-.053,.008,.326,.267,-.058,.118,.092,.021,.582,.831,.156,.873,-.668,-1.128,-.702,-.459,.202,.09,.196,.034,-.008,-.434,-.348,-.174,-.16,-.09,-.226,-.131,.06,.012,.002,-.086,.158,1.005,.628,.543,-.065,.618,.438,.442]];
+const DEEP = [-.181, [.195,-.923,-1.368,-.25,-.164,0,.306,.468,-.142,-.345,.074,.099,-.231,-.253,-.436,.005,-.742,.031,-.676,.165]];
+const REM = [-1.417, [.718,.984,-.07,.873,-.715,-1.408,-.399,-.494,.241,.314,.298,.091,.239,1.218,.812,.715,-.011,.732,.521,.427]];
 const STAY = 3;
 // end of weights
 
@@ -352,7 +334,7 @@ function awakeOdds(r) {
   return o;
 }
 
-// log-odds of deep and REM against light for each minute, from 12 heart signals scaled by the night's own spread
+// log-odds of deep and REM against light for each minute, from 5 heart signals scaled by the night's own spread
 function stageOdds(r, on, off) {
   "ram";
   let n = r.n, D = new Float32Array(n / 2).fill(DEEP[0]), R = new Float32Array(n / 2).fill(REM[0]), k = 0;
@@ -365,29 +347,14 @@ function stageOdds(r, on, off) {
     weigh(D, DEEP, SPANS, 2, w, k);
     weigh(R, REM, SPANS, 2, w, k++);
   };
-  let hr = column(r, 3, 0), a = new Uint8Array(n), b = new Uint8Array(n), c = new Uint8Array(n);
-  let h = tally(hr, 0, Math.min(n, 230));
-  for (let i = 0; i < n; i += 20) { // heart rate above the 10th percentile of the 4 h around
-    count(h, hr, Math.max(0, i - 250), i - 230, -1);
-    count(h, hr, Math.min(n, i + 230), Math.min(n, i + 250), 1);
-    let f = at(h, 0.1) - 100;
-    for (let j = i; j < Math.min(n, i + 20); j++) if (hr[j]) a[j] = Math.max(1, Math.min(255, hr[j] - f));
-  }
-  add(a);
-  [5, 6, 7].forEach(i => add(column(r, i, 0)));
   // the spectrum covers the last 256 s, so its middle is about 4 epochs back
-  let s8 = column(r, 8, 4), s10 = column(r, 10, 4), s11 = column(r, 11, 4), s13 = column(r, 13, 4), ph = hr[0], pb = s13[0];
-  for (let i = 0; i < n; i++) {
-    let h = hr[i], v = s13[i];
-    a[i] = 0;
-    if (s8[i]) {
-      a[i] = Math.max(1, Math.min(255, s10[i] - s11[i] + 128));
-      b[i] = 1 + Math.min(20, Math.abs(v - pb));
-    }
-    if (h) c[i] = 1 + Math.min(20, Math.abs(h - ph));
-    ph = h; pb = v;
+  let hr = column(r, 3, 0), br = column(r, 7, 4), a = new Uint8Array(n), b = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { // how much breathing rate and heart rate change between epochs
+    let j = i ? i - 1 : 0;
+    if (br[i]) a[i] = 1 + Math.min(20, Math.abs(br[i] - br[j]));
+    if (hr[i]) b[i] = 1 + Math.min(20, Math.abs(hr[i] - hr[j]));
   }
-  [s8, column(r, 9, 4), a, s11, column(r, 12, 4), s13, b, c].forEach(v => add(v));
+  [column(r, 4, 4), column(r, 5, 4), column(r, 6, 4), a, b].forEach(v => add(v));
   return [D, R];
 }
 
@@ -479,7 +446,7 @@ function showNight(i) {
   E.showMenu();
   let N = S.readJSON(RES, 1), n = N[i], r = Bangle.appRect, y = r.y, len = E.sum(n.h.map(v => v >> 2));
   // awake, light, deep, REM: colour and height in the chart
-  const COL = ["#f00", g.theme.dark ? "#0ff" : "#0af", "#00f", "#f0f"], ROWY = [0, 2, 3, 1], NAME = ["Awake", "Light", "Deep", "REM"];
+  const COL = ["#f00", "#0ff", "#00f", "#f0f"], ROWY = [0, 2, 3, 1], NAME = ["Awake", "Light", "Deep", "REM"];
   g.reset().clearRect(r);
   g.setFont("6x15").setFontAlign(-1, -1).drawString(day(n), 4, y + 2);
   g.setFontAlign(1, -1).drawString(time(n.t) + " - " + time(n.t + len * 30), 172, y + 2);
