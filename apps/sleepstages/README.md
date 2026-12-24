@@ -24,7 +24,7 @@ Everything below is one real night from a sleep lab, run through the app. In the
 
 The heart rate sensor shines a light into your wrist and measures what comes back, 25 times a second. Each heartbeat pushes in more blood, which soaks up more of the light. That dip is easily lost in slower drifts, so a filter keeps only what changes at the speed of a heartbeat, and flips it so each beat is a peak.
 
-In deep sleep, breathing can change the gap between beats by as little as 15 ms, and readings 40 ms apart are too coarse to see that. Readings also arrive a little early or late, and some go missing. So the app first works out what the light was at even 40 ms steps. The real peak almost always falls between two of those, so it takes the highest one and the one on each side of it, draws a parabola through the three, and uses the top of that as the moment of the beat. A gap that's more than 25% off from its neighbours is thrown out as a misread.
+Some readings come late or go missing, so the app first evens them out to one every 40 ms. Then it draws a smooth curve over the top of each peak to place the beat between readings. A gap that's more than 25% off from its neighbours is thrown out as a misread.
 
 ### 2. What each stage does to your heart
 
@@ -90,13 +90,13 @@ Here's what happens when a part is left out and the models are trained again. Th
 | Average heart rate | 0.93 | 0.91 | 0.49 |
 | The minutes before and after | 0.83 | 0.78 | 0.30 |
 | Comparing to the night itself, and REM to the 3 hours around | 0.92 | 0.91 | 0.43 |
-| Even 40 ms steps and the parabola | 0.88 | 0.89 | 0.42 |
-| Just the parabola | 0.93 | 0.91 | 0.46 |
+| Even 40 ms steps and the smooth curve | 0.88 | 0.89 | 0.42 |
+| Just the smooth curve | 0.93 | 0.91 | 0.46 |
 | Exact beats (heart rate averaged over 5 seconds) | 0.90 | 0.91 | 0.43 |
 
 * The minutes around matter most, then the long swings. One signal, the 50–125 second swings, does most of the work.
 * Average heart rate and the beat to beat numbers add nothing the swings don't already have.
-* Exact beat times help REM a bit and deep sleep not at all. The parabola makes the numbers cleaner, but hardly changes the stages.
+* Exact beat times help REM a bit and deep sleep not at all. The smooth curve makes the numbers cleaner, but hardly changes the stages.
 * The cost of switching doesn't make the stages more accurate. It takes the chart from 35 changes a night to 12, when the experts' had 26.
 * Small neural networks and decision trees did no better than one grid of weights per stage.
 * For awake or asleep, what matters is how long you've been still: judging each 30 seconds alone drops the score from 0.93 to 0.79. Adding heart rate didn't help.
