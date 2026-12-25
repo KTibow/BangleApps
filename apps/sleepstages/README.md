@@ -133,7 +133,7 @@ Timed on a Bangle.js 2 (firmware 2v29) while recording:
 | Turning 30 seconds into 5 bytes | every 30 seconds | 0.65 s |
 | Scoring 8 hours of sleep | once | 15 s |
 
-That's about a third of the processor's time while recording. The 30 second work is split into 6 steps of up to 0.15 seconds, because the watch loses sensor readings while JavaScript is busy.
+That's about a third of the processor's time while recording. The 30 second work is split into 22 steps of 0.1 seconds or less, because the watch loses sensor readings while JavaScript is busy.
 
 Recording takes about 1,800 of the 12,000 blocks of memory, and scoring 8 hours up to 3,800. A night's recording is 10 KB.
 

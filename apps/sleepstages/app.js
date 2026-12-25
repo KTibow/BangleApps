@@ -127,7 +127,7 @@ function spread(a, b) { // SD in mg of samples a to b
 function band(f, a, b) { return Math.sqrt(2 * E.variance(f.subarray(a, b), 0)) * 1000; }
 
 // The watch only keeps the newest sensor sample while JS is busy, so the slow part (the spectrum) is
-// done in short steps with time for samples in between
+// done in steps of under 0.1 s with time for samples in between, about 2 s in all
 function closeEpoch(next) {
   "ram";
   if (nRows > 9) saveRows(1);
@@ -147,7 +147,7 @@ function closeEpoch(next) {
   r.forEach((v, i) => { rows[i * 10 + nRows] = v; });
   nRows++;
   if (next > nEp + 1) saveRows();
-  else if (nRows > 9) setTimeout(saveRows, 2000, 1);
+  else if (nRows > 9) setTimeout(saveRows, 5000, 1);
   na = n = sI = 0;
   nEp = next;
 }
@@ -158,7 +158,7 @@ function spectrum(u, e) {
   let w = new Float32Array(512), f = new Float32Array(116), k = 31, i = 2;
   let bins = () => {
     "ram";
-    for (let j = 0; j < 38; j++, i++) {
+    for (let j = 0; j < 6; j++, i++) {
       let a = u[i] - (u[i - 1] + u[i + 1]) / 2, b = w[i] - (w[i - 1] + w[i + 1]) / 2;
       f[i] = Math.sqrt(a * a + b * b);
       if (i > k && f[i] > f[k]) k = i;
